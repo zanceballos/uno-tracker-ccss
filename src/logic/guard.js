@@ -9,6 +9,8 @@ export function prereqs({ status, left, teams, players, tables, scores, round, d
     { ok: withPlayers.length >= 2, text: `At least 2 teams have players (${withPlayers.length} now)` },
     { ok: unassigned === 0, text: unassigned ? `${unassigned} ${unassigned > 1 ? 'players still need' : 'player still needs'} a team` : 'Every player is on a team' },
   ]
+  const emptyNames = teams.filter((t) => !t.members.length).map((t) => t.name)
+  const emptyNote = emptyNames.length ? [`${emptyNames.join(', ')} ${emptyNames.length > 1 ? 'have' : 'has'} no players and will be removed when Round 1 starts.`] : []
   if (status === 'upcoming') {
     return { headline: 'Before you open registration', checks: [{ ok: teams.length >= 2, text: 'At least 2 teams are set up' }], reminders: ['Show the QR code so players can join.'] }
   }
@@ -17,14 +19,14 @@ export function prereqs({ status, left, teams, players, tables, scores, round, d
     return {
       headline: 'Before you close registration',
       checks: people,
-      reminders: ['Everyone should know their team name.', ...(thin.length ? [`${thin.join(', ')} ${thin.length > 1 ? 'have' : 'has'} only 1 player. Teams of 3 are best.`] : [])],
+      reminders: ['Everyone should know their team name.', ...emptyNote, ...(thin.length ? [`${thin.join(', ')} ${thin.length > 1 ? 'have' : 'has'} only 1 player. Teams of 3 are best.`] : [])],
     }
   }
   if (status === 'closed') {
     return {
       headline: 'Before Round 1',
       checks: people,
-      reminders: ['Read the rules out loud (tap the Rules button).', 'Get a deck of cards for every table.', 'Players can see their table on their phones.'],
+      reminders: [...emptyNote, 'Read the rules out loud (tap the Rules button).', 'Get a deck of cards for every table.', 'Players can see their table on their phones.'],
     }
   }
   if (!ROUND_STATUS.test(status)) return { headline: '', checks: [], reminders: [] }

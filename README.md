@@ -50,7 +50,7 @@ Open the site, tap **I'm an Organiser** and log in. Then follow the big **Next s
 <summary><b>❓ Troubleshooting FAQ</b></summary>
 
 - **A player is on the wrong team.** Open *Players and Teams*, use **Move…** on their name, and pick the right team (max 4 players).
-- **A walk-in arrives.** Type their name under *Add any player* and pick a team (the smallest team is suggested). If you open a new team mid-game, it starts level with the lowest-scoring team.
+- **A walk-in arrives.** Type their name under *Add any player* and pick a team (the smallest team is suggested). Teams nobody joined are removed when Round 1 starts. If you open a new team mid-game, it starts level with the lowest-scoring team. A team that was emptied mid-game also restarts level with the lowest team when someone joins it.
 - **Someone typed the wrong name.** Tap the name in *Players and Teams*, type the new one, press Enter.
 - **A whole team leaves.** They disappear from the leaderboard. In the final, the admin page offers **Replace with** the next-ranked team.
 - **A score is wrong.** Re-save the table (**Update score**) or press **Undo this score**.

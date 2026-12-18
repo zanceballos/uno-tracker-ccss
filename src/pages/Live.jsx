@@ -1,103 +1,177 @@
 import { useState } from 'react'
-import Podium from '../components/Podium'
-import RoundEndedModal from '../components/RoundEndedModal'
+import { Link } from 'react-router-dom'
+import { SearchIcon, TvIcon } from '../components/Icons'
 import LiveDot from '../components/LiveDot'
-import TeamCard from '../components/TeamCard'
+import MatchCard from '../components/MatchCard'
+import RoundEndedModal from '../components/RoundEndedModal'
+import StandingsTable from '../components/StandingsTable'
+import TableSeatingSection from '../components/tableSeating/TableSeatingSection'
 import TimerBar from '../components/TimerBar'
-import { teamColor } from '../components/teamColors'
-import NameList from '../components/NameList'
-import TeamBadge from '../components/TeamBadge'
+import TournamentBracket from '../components/TournamentBracket'
+import { TOURNAMENT_CONFIG } from '../config/tournament'
 import { useApp } from '../context'
 import useCountdownTo from '../hooks/useCountdownTo'
 import useOnline from '../hooks/useOnline'
+import { DEFAULT_ROUNDS } from '../logic/flow'
 
-export default function Live() {
-  const { session, teams, myTeam } = useApp()
+const TABS = [
+  { id: 'tables', num: '01', label: 'Tables' },
+  { id: 'standings', num: '02', label: 'Standings' },
+  { id: 'bracket', num: '03', label: 'Bracket' },
+]
+
+export default function Live({ scores = {} }) {
+  const { session, teams, players, myTeam } = useApp()
   const [q, setQ] = useState('')
+  const [tab, setTab] = useState('tables')
   const online = useOnline()
   const left = useCountdownTo(session.roundEndsAt)
+
   const stage = session.status
   const round = stage === 'final' || stage === 'playoff' ? stage : stage.replace('round', '')
+  const totalRounds = session.rounds ?? DEFAULT_ROUNDS
   const tables = session.seating?.[round] ?? []
-  const tableOf = (id) => tables.findIndex((t) => t.teams.includes(id)) + 1 || null
-  const ranked = teams.filter((t) => t.members.length).sort((a, b) => b.points - a.points)
-  const term = q.trim().toLowerCase()
   const byId = Object.fromEntries(teams.map((t) => [t.id, t]))
+  const tableOf = (id) => tables.findIndex((t) => t.teams.includes(id)) + 1 || null
   const myTable = myTeam && tableOf(myTeam.id)
+  const stageTitle = stage === 'final'
+    ? 'Grand Final'
+    : stage === 'playoff'
+      ? 'Tie-Break Play-Off'
+      : `Round ${round} of ${totalRounds}`
 
   return (
-    <div className="pb-4">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <RoundEndedModal session={session} left={left} />
-      <div className="sticky top-0 z-10 -mx-4 bg-uno-black/95 px-4 py-2 backdrop-blur">
-        <div className="flex items-center justify-between gap-2 rounded-full border-2 border-white px-4 py-2">
+
+      {/* 1. Broadcast Stage & Boarding-Pass Timer Header */}
+      <section className="uno-panel rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-lg font-extrabold leading-tight">{stage === 'final' ? 'Finals' : stage === 'playoff' ? 'Play-off' : `Round ${round} of ${session.rounds ?? 3}`}</p>
-            <p className="text-sm tabular-nums">
-              {left == null ? 'Waiting to start' : left === 0 ? "Time's up!" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`}
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <LiveDot connected={online} />
+              <span className="uno-stamp">{session.name}</span>
+            </div>
+            <h1 className="mt-2 font-display text-3xl font-bold text-white sm:text-4xl">
+              {stageTitle}
+            </h1>
           </div>
-          <LiveDot connected={online} />
+
+          <div className="flex items-center gap-2.5">
+            {myTable && (
+              <div className="rounded-xl border-2 border-uno-black bg-uno-yellow px-4 py-2 text-center text-uno-black shadow-[3px_3px_0_0_#FFFFFF]">
+                <span className="block font-mono text-[10px] font-extrabold uppercase tracking-wider text-uno-black/75">Your Seat</span>
+                <span className="font-display text-xl font-bold leading-none">Table {myTable}</span>
+              </div>
+            )}
+            <Link
+              to="/display"
+              className="hidden min-h-10 items-center gap-1.5 rounded-full border-2 border-white/80 bg-uno-elevated px-4 font-mono text-xs font-bold uppercase tracking-[0.08em] text-white shadow-[3px_3px_0_0_rgba(255,255,255,0.25)] transition hover:-translate-x-[1px] hover:-translate-y-[1px] sm:inline-flex"
+            >
+              <TvIcon className="size-3.5 text-uno-blue" />
+              Projector ↗
+            </Link>
+          </div>
         </div>
+
+        <div className="mt-5 border-t border-dashed border-white/18 pt-5">
+          {left == null ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-white/25 bg-uno-black px-4 py-3 text-sm">
+              <span className="font-medium text-white/90">
+                Take your seats — the 15-minute round clock starts once all tables are ready.
+              </span>
+              <span className="shrink-0 font-mono text-xl font-extrabold tabular-nums text-uno-yellow">15:00</span>
+            </div>
+          ) : (
+            <TimerBar secondsLeft={left} totalSeconds={TOURNAMENT_CONFIG.roundSeconds} />
+          )}
+        </div>
+      </section>
+
+      {/* 2. Tactile Numbered View Switcher (Responsive across Mobile, iPad, Desktop) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Live tournament views" className="inline-grid w-full grid-cols-3 gap-1 rounded-full border-2 border-white/25 bg-uno-card p-1 sm:w-auto">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`min-h-10 cursor-pointer rounded-full px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] transition sm:px-5 sm:text-xs ${
+                tab === t.id ? 'bg-white text-uno-black' : 'text-ink-muted hover:text-white'
+              }`}
+            >
+              <span className="hidden sm:inline opacity-60">{t.num} · </span>{t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'standings' && (
+          <div className="relative w-full sm:w-64">
+            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+            <input
+              aria-label="Find team or player"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Find team or player…"
+              className="h-10 w-full rounded-full border border-white/25 bg-uno-card pl-10 pr-4 text-sm font-medium text-white placeholder:text-ink-subtle focus:border-uno-yellow focus:outline-none"
+            />
+          </div>
+        )}
       </div>
-      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
-      <div>
-      {myTable && (
-        <p className="mt-3 rounded-2xl border-4 border-white bg-white px-4 py-3 text-center text-2xl font-extrabold text-uno-black">
-          You are at Table {myTable}
-        </p>
+
+      {/* 3. Active View (1-col Mobile, 2-col iPad, 3-col Desktop) */}
+      {tab === 'tables' && (
+        <div className="flex flex-col gap-6">
+          <TableSeatingSection
+            session={session}
+            round={round}
+            stageTitle={stageTitle}
+            tables={tables}
+            teamsById={byId}
+            players={players}
+            scores={scores}
+            myTeamId={myTeam?.id}
+          />
+
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {tables.map((t, i) => {
+              const seatedTeams = t.teams.map((id) => byId[id]).filter((tm) => tm?.members?.length)
+              if (!seatedTeams.length) return null
+              return (
+                <MatchCard
+                  key={i}
+                  index={i}
+                  teams={seatedTeams}
+                  score={scores[`${round}_${i}`]}
+                  myTeamId={myTeam?.id}
+                  isLive={left != null && left > 0}
+                />
+              )
+            })}
+            {!tables.length && (
+              <div className="uno-panel col-span-full rounded-2xl p-8 text-center text-sm text-ink-muted">
+                Table assignments will appear shortly.
+              </div>
+            )}
+          </div>
+        </div>
       )}
-      {left == null
-        ? <p className="mt-4 rounded-2xl border-2 border-dashed border-white/70 px-4 py-3 text-center font-semibold">Take your seats. The volunteers will start the timer soon.</p>
-        : <div className="mt-4"><TimerBar secondsLeft={left} totalSeconds={900} /></div>}
-      <h2 className="mb-2 mt-6 text-2xl font-extrabold lg:text-4xl">Who's playing</h2>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-        {tables.map((t, i) => (!t.teams.length ? null : (
-          <section key={i} className="rounded-2xl border-2 border-white/70 bg-uno-charcoal p-3 lg:p-4">
-            <h3 className="mb-2 text-lg font-extrabold lg:text-3xl">Table {i + 1}</h3>
-            <ul className="flex flex-col gap-1.5 lg:gap-2.5">
-              {t.teams.map((id) => {
-                const tm = byId[id]
-                if (!tm?.members.length) return null
-                const c = teamColor(tm.colorIndex)
-                return (
-                  <li key={id} className={`rounded-xl px-3 py-2 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)] lg:px-4 lg:py-3 ${c.bg}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <TeamBadge colorIndex={tm.colorIndex} name={tm.name} className="min-w-0 text-base lg:text-3xl" />
-                      <span className="shrink-0 text-lg font-extrabold tabular-nums lg:text-3xl">{tm.points} pts</span>
-                    </div>
-                    <NameList team={tm} className="mt-2 text-base font-semibold lg:text-2xl" />
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        )))}
-        {!tables.length && <p className="text-white/80">Tables will appear shortly.</p>}
-      </div>
-      </div>
-      <div>
-      <h2 className="mb-2 mt-6 text-2xl font-extrabold lg:mt-3 lg:text-4xl">Leaderboard</h2>
-      <label htmlFor="find" className="text-sm font-bold">Find my team</label>
-      <input id="find" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Team or player name" className="mb-3 mt-1 h-12 w-full rounded-xl bg-white px-4 text-lg text-uno-black" />
-      {(() => {
-        const isHit = (t) => (term && (t.name + t.members.join(' ')).toLowerCase().includes(term)) || (!term && t.id === myTeam?.id)
-        const showPodium = ranked.length >= 3 && ranked[0].points > 0
-        return (
-          <>
-            {showPodium
-              ? <Podium items={ranked.map((t) => ({ ...t, highlight: isHit(t) }))} />
-              : <p className="rounded-2xl border-2 border-dashed border-white/70 px-4 py-6 text-center text-lg font-semibold lg:py-10 lg:text-2xl">🏆 The podium appears once teams start scoring.</p>}
-            {!ranked.length && <p className="mt-4 rounded-2xl border-2 border-dashed border-white/70 px-4 py-6 text-center text-lg font-semibold lg:text-2xl">No teams yet. They'll show up here as they join.</p>}
-            <ul className="mt-4 flex flex-col gap-3">
-              {ranked.map((t, i) => (showPodium && i < 3 ? null : (
-                <TeamCard key={t.id} team={t} rank={i + 1} colorIndex={t.colorIndex} highlight={isHit(t)} table={tableOf(t.id)} />
-              )))}
-            </ul>
-          </>
-        )
-      })()}
-      </div>
-      </div>
+
+      {tab === 'standings' && (
+        <StandingsTable
+          session={session}
+          teams={teams}
+          scores={scores}
+          highlightId={myTeam?.id}
+          searchTerm={q}
+        />
+      )}
+
+      {tab === 'bracket' && (
+        <TournamentBracket session={session} teams={teams} scores={scores} />
+      )}
     </div>
   )
 }

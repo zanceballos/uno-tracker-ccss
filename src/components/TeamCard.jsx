@@ -1,39 +1,65 @@
 import NameList from './NameList'
-import TeamBadge from './TeamBadge'
 import RankBadge from './RankBadge'
-import { teamColor } from './teamColors'
+import TeamBadge from './TeamBadge'
+import { resolveTeamColor } from './teamColors'
 
+// Tactile UNO Team Card: crisp offset border, UNO color bar, and monospace stats.
 export default function TeamCard({ team, rank, colorIndex, highlight, table, roster }) {
-  const c = teamColor(colorIndex)
+  const c = colorIndex != null ? resolveTeamColor(colorIndex) : resolveTeamColor(team)
+  const count = team.members?.length ?? 0
+
   return (
     <li
-      className={`relative overflow-hidden rounded-2xl border-4 border-white p-3 shadow-lg transition-all duration-300 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)] ${c.bg} ${
-        highlight ? 'ring-4 ring-offset-2 ring-offset-uno-black ring-white scale-[1.02]' : ''
+      className={`relative flex items-stretch overflow-hidden rounded-2xl ${
+        highlight ? 'uno-panel-yellow' : 'uno-panel'
       }`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <TeamBadge colorIndex={colorIndex} name={team.name} className="text-lg lg:text-3xl" />
-          {team.members?.length
-            ? <NameList team={team} className="mt-2 text-base font-semibold lg:text-2xl" />
-            : <p className="mt-2 text-base font-semibold lg:text-2xl">No players yet</p>}
+      <div aria-hidden="true" className={`w-1.5 shrink-0 ${c.bar}`} />
+
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {!roster && rank != null && <RankBadge rank={rank} size="sm" />}
+            <TeamBadge color={team.color} colorIndex={colorIndex ?? team.colorIndex} name={team.name} size="md" pill />
+            {highlight && (
+              <span className="rounded-md bg-uno-yellow px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-[0.08em] text-uno-black">
+                YOUR TEAM
+              </span>
+            )}
+            {table != null && (
+              <span className="rounded-md border border-white/25 bg-uno-elevated px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-white">
+                TABLE {table}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-2.5">
+            {count > 0 ? (
+              <NameList team={team} inline className="text-sm font-medium text-ink-muted" />
+            ) : (
+              <p className="text-sm text-ink-subtle">No players yet</p>
+            )}
+          </div>
         </div>
-        {highlight && table != null && <p className="shrink-0 rounded-full bg-uno-black px-3 py-0.5 text-sm font-bold text-white lg:text-2xl">Table {table}</p>}
+
+        {roster ? (
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <span className="font-mono text-xs font-extrabold tabular-nums text-white">{count}/4</span>
+            <div className="flex gap-1" aria-hidden="true">
+              {[0, 1, 2, 3].map((idx) => (
+                <span key={idx} className={`size-2 rounded-full ${idx < count ? c.bar : 'bg-white/15'}`} />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="shrink-0 text-right">
+            <span className="block font-mono text-2xl font-extrabold tabular-nums leading-none text-white sm:text-3xl">
+              {team.points ?? 0}
+            </span>
+            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-ink-muted">PTS</span>
+          </div>
+        )}
       </div>
-      {roster ? (
-        <p className="mt-2 text-sm font-bold">{team.members.length}/4 players</p>
-      ) : (
-        <div className="mt-2 flex items-end justify-between">
-          <div className="flex flex-col items-center">
-            <span className="text-xs font-bold uppercase tracking-wide lg:text-2xl">Rank</span>
-            <RankBadge rank={rank} />
-          </div>
-          <div className="-rotate-12 rounded-[50%] bg-white px-8 py-2 text-center text-uno-black">
-            <span className="block text-5xl font-extrabold tabular-nums leading-none lg:text-6xl">{team.points}</span>
-            <span className="block text-xs font-bold uppercase tracking-wide">points</span>
-          </div>
-        </div>
-      )}
     </li>
   )
 }

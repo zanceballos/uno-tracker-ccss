@@ -35,14 +35,28 @@ export function summarize(scores, teams, players) {
   const byTeam = Object.fromEntries(teams.map((t) => [t.id, t]))
   const keys = Object.keys(scores).sort((a, b) => order(a) - order(b))
   const winners = keys.map((k) => {
-    const ids = scores[k].leaders?.length ? scores[k].leaders : [scores[k].winnerId]
+    const ids = (scores[k].leaders?.length ? scores[k].leaders : [scores[k].winnerId]).filter(Boolean)
     const ts = ids.map((id) => byTeam[id]).filter(Boolean)
-    return { key: k, round: roundLabel(k), table: Number(k.split('_')[1]) + 1, team: ts.map((t) => t.name).join(' & ') || '?', members: ts.flatMap((t) => t.members ?? []), points: scores[k].award?.[ids[0]] ?? 0 }
+    return {
+      key: k,
+      round: roundLabel(k),
+      table: Number(k.split('_')[1]) + 1,
+      teamIds: ids,
+      team: ts.map((t) => t.name).join(' & ') || '?',
+      members: ts.flatMap((t) => t.members ?? []),
+      points: scores[k].award?.[ids[0]] ?? 0,
+    }
   })
   const played = {}
   for (const k of keys) for (const ids of Object.values(scores[k].participants ?? {})) for (const id of ids) (played[id] ??= []).push(roundLabel(k))
   const participation = players
-    .map((p) => ({ id: p.id, name: p.name, team: byTeam[p.teamId]?.name ?? '—', rounds: played[p.id] ?? [] }))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      teamId: p.teamId ?? null,
+      team: byTeam[p.teamId]?.name ?? '—',
+      rounds: played[p.id] ?? [],
+    }))
     .sort((a, b) => a.rounds.length - b.rounds.length || a.name.localeCompare(b.name))
   return { winners, participation }
 }

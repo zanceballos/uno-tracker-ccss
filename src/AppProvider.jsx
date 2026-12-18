@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
+import { resolveTeamColor } from './components/teamColors'
 import { AppContext } from './context'
 import { firstName } from './firstName'
 import useAuth from './hooks/useAuth'
 import useSession from './hooks/useSession'
+import { defaultTeamName } from './logic/teamName'
 
 
 export default function AppProvider({ children }) {
@@ -14,11 +16,17 @@ export default function AppProvider({ children }) {
     const mine = players.find((p) => p.id === auth.user?.uid)
     const fallback = saved && saved.sessionId === session?.id && !playersReady ? saved : null
     const teamId = mine?.teamId ?? fallback?.teamId
-    const view = teams.map((t) => ({
-      ...t,
-      points: t.points ?? 0,
-      members: players.filter((p) => p.teamId === t.id).map((p) => firstName(p.name)),
-    }))
+    const view = teams.map((t) => {
+      const resolvedColor = resolveTeamColor(t)
+      return {
+        ...t,
+        color: t.color ?? resolvedColor.token,
+        colorIndex: t.colorIndex ?? resolvedColor.index,
+        name: t.name || defaultTeamName({ ...t, color: t.color ?? resolvedColor.token, colorIndex: t.colorIndex ?? resolvedColor.index }),
+        points: t.points ?? 0,
+        members: players.filter((p) => p.teamId === t.id).map((p) => firstName(p.name)),
+      }
+    })
     return {
       ...auth, session, players, loading: loading || auth.loading,
       teams: view,

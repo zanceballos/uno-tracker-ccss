@@ -1,4 +1,4 @@
-import { finalistPlan } from './ranking'
+import { finalistPlan } from './ranking.js'
 
 export const DEFAULT_ROUNDS = 2
 export const MAX_ROUNDS = 3

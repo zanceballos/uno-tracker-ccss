@@ -1,63 +1,91 @@
-const BOX = 'rounded-2xl border bg-uno-charcoal p-4'
+import { AlertIcon, CheckIcon, ChevronDownIcon } from '../components/Icons'
 
-export function Section({ id, title, hint, collapsible, defaultOpen, danger, className = '', children }) {
-  const tone = danger ? 'border-uno-red/60' : 'border-white/15'
+export function Section({ id, title, hint, collapsible, defaultOpen, danger, action, className = '', children }) {
+  const panelClass = danger ? 'uno-panel-red' : 'uno-panel'
   const head = (
-    <div>
-      <h2 className="text-lg font-extrabold">{title}</h2>
-      {hint && <p className="text-sm text-white/70">{hint}</p>}
+    <div className="min-w-0">
+      <h2 className="font-display text-xl font-bold text-white sm:text-2xl">{title}</h2>
+      {hint && <p className="mt-0.5 text-xs text-ink-muted">{hint}</p>}
     </div>
   )
+
   if (collapsible) {
     return (
-      <details id={id} open={defaultOpen} className={`scroll-mt-32 ${BOX} ${tone} ${className}`}>
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2">
-          {head}<span aria-hidden className="text-white/70">▾</span>
+      <details id={id} open={defaultOpen} className={`group scroll-mt-24 rounded-2xl p-5 ${panelClass} ${className}`}>
+        <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-3">
+          {head}
+          <ChevronDownIcon className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
         </summary>
-        <div className="mt-3">{children}</div>
+        <div className="mt-4 border-t border-dashed border-white/15 pt-4">{children}</div>
       </details>
     )
   }
+
   return (
-    <section id={id} className={`scroll-mt-32 ${BOX} ${tone} ${className}`}>
-      <div className="mb-3">{head}</div>
+    <section id={id} className={`scroll-mt-24 rounded-2xl p-5 ${panelClass} ${className}`}>
+      {(title || action) && (
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-dashed border-white/15 pb-3.5">
+          {head}
+          {action}
+        </div>
+      )}
       {children}
     </section>
   )
 }
 
-export function Tile({ label, value }) {
+export function Alert({ children, action, tone = 'warn' }) {
+  const styles = tone === 'danger'
+    ? 'border-2 border-uno-red bg-uno-red/12 text-white shadow-[3px_3px_0_0_rgba(237,28,36,0.45)]'
+    : 'border-2 border-uno-yellow bg-uno-yellow/10 text-white shadow-[3px_3px_0_0_rgba(255,222,0,0.35)]'
+  const iconTone = tone === 'danger' ? 'text-uno-red' : 'text-uno-yellow'
+
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-      <p className="text-xs font-bold uppercase tracking-wider text-white/70">{label}</p>
-      <p className="text-3xl font-extrabold tabular-nums leading-tight">{value}</p>
+    <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${styles}`}>
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+        <AlertIcon className={`mt-0.5 size-4 shrink-0 ${iconTone}`} />
+        <p className="font-semibold leading-snug">{children}</p>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   )
 }
 
-export function Alert({ children, action }) {
-  return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-uno-yellow/60 bg-uno-yellow/10 px-4 py-3">
-      <p className="font-semibold">{children}</p>
-      {action}
-    </div>
-  )
-}
-
+// Clean Monospace Horizontal Progress Timeline
 export function Stepper({ steps, current }) {
   const idx = Math.max(0, steps.findIndex((s) => s.key === current))
   return (
-    <div>
-      <p className="text-sm text-white/70">You are here: step {idx + 1} of {steps.length}</p>
-      <p className="text-2xl font-extrabold leading-tight">{steps[idx].label}</p>
-      <ol aria-label="Session progress" className="mt-3 flex flex-wrap gap-1.5">
-        {steps.map((s, i) => (
-          <li key={s.key} aria-current={i === idx ? 'step' : undefined}
-            className={`rounded-full px-3 py-1 text-sm font-bold ${i < idx ? 'bg-uno-green/20 text-uno-green' : i === idx ? 'bg-uno-yellow text-uno-black' : 'border border-white/20 text-white/70'}`}>
-            {i < idx ? '✓ ' : i === idx ? '● ' : ''}{s.label}
-          </li>
-        ))}
+    <nav aria-label="Session progress" className="border-b border-dashed border-white/18 pb-3">
+      <ol className="flex items-center gap-4 overflow-x-auto pb-0.5 sm:gap-5">
+        {steps.map((s, i) => {
+          const done = i < idx
+          const active = i === idx
+          return (
+            <li
+              key={s.key}
+              aria-current={active ? 'step' : undefined}
+              className="relative flex shrink-0 items-center gap-1.5 pb-1"
+            >
+              {done && <CheckIcon className="size-3.5 text-uno-green" />}
+              {active && <span className="size-2 rounded-full bg-uno-yellow" />}
+              <span
+                className={`font-mono text-[11px] uppercase tracking-[0.08em] ${
+                  active
+                    ? 'font-extrabold text-uno-yellow'
+                    : done
+                      ? 'font-semibold text-white/80'
+                      : 'font-semibold text-ink-subtle'
+                }`}
+              >
+                {s.label}
+              </span>
+              {active && (
+                <span aria-hidden="true" className="absolute -bottom-[13px] inset-x-0 h-[2px] bg-uno-yellow" />
+              )}
+            </li>
+          )
+        })}
       </ol>
-    </div>
+    </nav>
   )
 }

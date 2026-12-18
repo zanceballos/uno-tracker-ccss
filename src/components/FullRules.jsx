@@ -1,96 +1,117 @@
 const FORMAT = [
   ['15 players', '5 teams of 3', '2 tables (3 teams + 2 teams)'],
-  ['16-17 players', '4 teams of 3 + 1 or 2 teams of 4', '2 tables'],
+  ['16–17 players', '4 teams of 3 + 1–2 teams of 4', '2 tables'],
   ['18 players', '6 teams of 3', '3 tables of 2 teams'],
-  ['19-20 players', '4 teams of 3 + 2 teams of 4', '3 tables of 2 teams'],
+  ['19–20 players', '4 teams of 3 + 2 teams of 4', '3 tables of 2 teams'],
 ]
 const SCORING = [
   'The team whose player goes out first scores 3 points.',
-  'Among the other teams at that table, the team with the fewest cards left across its members scores 2 points.',
-  'Any remaining team scores 1 point.',
-  'If the 15 minutes run out and nobody went out, the team with the fewest cards left scores 2 points (teams tied on the fewest each score 2) and every other team scores 1 point.',
-  'Total points over the scored rounds decide the finalists. Ties are broken by the fewest cards left in the last round. If teams are still tied for a finalist place, a play-off game decides it.',
-  'The top 3 teams play the final. The winner of the final takes the title.',
+  'Among the remaining teams at that table, the team with the fewest total cards left scores 2 points.',
+  'Every other team at that table scores 1 point.',
+  'If 15 minutes expire and nobody went out, the fewest cards left scores 2 points (ties all score 2) and others score 1 point.',
+  'Total league points decide the Top 3 finalists. Ties break by fewest cards left in the last round; exact ties play a decisive play-off.',
+  'The Top 3 teams play the Grand Final. The final winner takes the title.',
 ]
 const FLOW = [
-  'Players are seated according to their assigned teams and tables.',
-  'Each player is dealt 7 cards.',
-  'Standard UNO rules apply, together with the turn rules below.',
-  'A round lasts a maximum of 15 minutes.',
-  'The round ends immediately when one player clears all their cards.',
-  "The winning player's team receives 3 points.",
-  'Of the remaining teams, the team with the fewest total cards remaining receives 2 points.',
-  'Any other team receives 1 point.',
-  'Volunteers record the scores before players rotate to the next table or round.',
-  'After the scored rounds, the highest-ranked teams proceed to the final.',
+  'Players sit at their assigned tables shown on screen.',
+  'Deal 7 cards to every player. Standard UNO rules + turn rules apply.',
+  'Each round runs up to 15 minutes, ending early if any player clears all cards.',
+  'Facilitators verify card counts and log table scores before rotating.',
+  'After all league rounds, the Top 3 teams advance to the Grand Final.',
 ]
 const TURNS = [
-  'Every turn lasts 10 seconds. If a player takes longer, they forfeit: draw 1 card and their turn is skipped.',
-  'Every wrong placement of a card (for example, putting a card down when it is not your turn) is a forfeit: draw 1 card as a penalty. Play then continues as normal.',
+  '10 seconds per turn: taking longer forfeits the turn (draw 1 card and skip).',
+  'Wrong card placement (e.g. out of turn): draw 1 penalty card, then play continues.',
 ]
 const WALKIN = [
-  ['Before Round 1', "The walk-in joins the team with the fewest members, up to a maximum of 4. A volunteer tells the team's facilitator and adjusts the format using the table above."],
-  ['Three or more walk-ins together', "They form a new team. It starts with the average points of the other teams so they aren't far behind."],
-  ['After Round 1 (or after the last round)', "The walk-in joins the fun-variant table, or acts as a team supporter, timekeeper or scorekeeper helper. They can be included in the next session's draw."],
-  ['More than 20 players', "Add a casual volunteer-led table. Youths who don't want to compete can play there."],
-  ['Fewer than 15 players', 'Use a single table for 9 or fewer players, with 2 rounds and a final. For 10 to 14 players, run 2 tables with the same scoring.'],
-  ['Players leaving early', 'The team continues with 2 players, or merges with another short team.'],
+  ['Before Round 1', 'Join the smallest team (max 4 players).'],
+  ['3+ walk-ins together', 'Open a new team — mid-game teams start level with the lowest team.'],
+  ['More than 20 players', 'Open a casual volunteer-led non-scoring table.'],
+  ['9 or fewer players', 'Use a single table with 2 league rounds + final.'],
+  ['Players leaving early', 'Team continues with remaining members or merges with another short team.'],
 ]
 const ROLES = [
-  '1 lead who handles the schedule and timekeeping',
-  '1 scorekeeper',
-  '2 or 3 table facilitators',
-  '1 floater who greets walk-ins and settles rule questions',
+  '1 Lead — schedule & timekeeping',
+  '1 Scorekeeper — enters table results',
+  '2–3 Table Facilitators — monitor turn timers & count cards',
+  '1 Floater — greets walk-ins & settles rule disputes',
 ]
 const DISPUTES = [
-  'The table facilitator checks the one-page rules sheet and decides on the spot.',
-  'If it is still disputed, the floater or lead makes the final call.',
-  'The ruling stands for the rest of the session. If no clear rule applies, replay the turn.',
+  'Table facilitator checks the rules sheet and decides on the spot.',
+  'If still disputed, the floater or lead makes the final call.',
+  'The ruling stands for the session. If no clear rule applies, replay the turn.',
 ]
 
-function H({ children }) {
-  return <h3 className="mb-2 mt-5 text-xl font-bold text-uno-yellow">{children}</h3>
-}
-function List({ items, ordered }) {
-  const Tag = ordered ? 'ol' : 'ul'
-  return <Tag className={`space-y-1 pl-5 ${ordered ? 'list-decimal' : 'list-disc'}`}>{items.map((t) => <li key={t}>{t}</li>)}</Tag>
+function Heading({ children }) {
+  return <h3 className="mb-2 mt-6 font-display text-xl font-extrabold text-uno-yellow">{children}</h3>
 }
 
 export default function FullRules() {
   return (
-    <div className="text-base">
-      <p className="text-white/80">The formal tournament rules, as set out in the event proposal. Standard UNO rules apply throughout.</p>
-      <H>Format</H>
-      <List items={['This plan is built around 15 players as the baseline and 20 as the upper limit.', 'Everyone plays all the scored rounds, and no team is knocked out early.', 'A team of 3 is the standard unit, with a few teams of 4 to absorb extra players.', 'Sessions run 7 to 9pm with a 15-minute round cap.']} />
-      <dl className="mt-3 space-y-2">
-        {FORMAT.map(([p, t, tb]) => (
-          <div key={p} className="rounded-xl border border-white/20 bg-white/5 p-3">
-            <dt className="font-bold">{p}</dt>
-            <dd>{t}</dd>
-            <dd className="text-white/80">{tb}</dd>
-          </div>
-        ))}
-      </dl>
-      <H>Scoring</H>
-      <List items={SCORING} />
-      <H>Round flow</H>
-      <List items={FLOW} ordered />
-      <H>Turn rules</H>
-      <List items={TURNS} />
-      <H>Walk-in contingency</H>
-      <dl className="space-y-2">
+    <div className="text-sm leading-relaxed text-white/90">
+      <p className="text-ink-muted">Formal community tournament rules. Standard UNO rules apply alongside the turn and scoring rules below.</p>
+
+      <div className="mt-4 grid grid-cols-3 divide-x divide-white/12 overflow-hidden rounded-2xl border border-white/15 bg-uno-black text-center">
+        <div className="p-3">
+          <p className="font-display text-2xl font-extrabold text-uno-green">3 pts</p>
+          <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Went out 1st</p>
+        </div>
+        <div className="p-3">
+          <p className="font-display text-2xl font-extrabold text-uno-yellow">2 pts</p>
+          <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Fewest cards</p>
+        </div>
+        <div className="p-3">
+          <p className="font-display text-2xl font-extrabold text-white">1 pt</p>
+          <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Other teams</p>
+        </div>
+      </div>
+
+      <Heading>Scoring</Heading>
+      <ul className="list-disc space-y-1.5 pl-5">{SCORING.map((t) => <li key={t}>{t}</li>)}</ul>
+
+      <Heading>Round Flow</Heading>
+      <ol className="list-decimal space-y-1.5 pl-5">{FLOW.map((t) => <li key={t}>{t}</li>)}</ol>
+
+      <Heading>Turn Rules</Heading>
+      <ul className="list-disc space-y-1.5 pl-5">{TURNS.map((t) => <li key={t}>{t}</li>)}</ul>
+
+      <Heading>Table Format Guide</Heading>
+      <div className="overflow-hidden rounded-xl border border-white/15 bg-uno-black">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-white/12 bg-uno-elevated text-ink-muted">
+            <tr>
+              <th className="px-3 py-2 font-bold">Players</th>
+              <th className="px-3 py-2 font-bold">Teams</th>
+              <th className="px-3 py-2 font-bold">Tables</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/10">
+            {FORMAT.map(([p, t, tb]) => (
+              <tr key={p}>
+                <td className="px-3 py-2 font-bold text-white">{p}</td>
+                <td className="px-3 py-2 text-ink-muted">{t}</td>
+                <td className="px-3 py-2 text-ink-muted">{tb}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <Heading>Walk-Ins &amp; Adjustments</Heading>
+      <dl className="divide-y divide-white/10 rounded-xl border border-white/15 bg-uno-black px-3.5">
         {WALKIN.map(([s, a]) => (
-          <div key={s} className="rounded-xl border border-white/20 bg-white/5 p-3">
-            <dt className="font-bold">{s}</dt>
-            <dd>{a}</dd>
+          <div key={s} className="py-2.5">
+            <dt className="font-bold text-white">{s}</dt>
+            <dd className="mt-0.5 text-ink-muted">{a}</dd>
           </div>
         ))}
       </dl>
-      <H>Volunteer roles (6 volunteers)</H>
-      <List items={ROLES} />
-      <H>Handling disagreements</H>
-      <List items={DISPUTES} ordered />
-      <p className="mt-3">State the house rules in the briefing, for example "no stacking draw cards" and the penalty for forgetting to call Uno. Sportsmanship also earns a prize.</p>
+
+      <Heading>Volunteer Roles</Heading>
+      <ul className="list-disc space-y-1 pl-5 text-ink-muted">{ROLES.map((t) => <li key={t}>{t}</li>)}</ul>
+
+      <Heading>Settling Disputes</Heading>
+      <ol className="list-decimal space-y-1 pl-5 text-ink-muted">{DISPUTES.map((t) => <li key={t}>{t}</li>)}</ol>
     </div>
   )
 }

@@ -4,8 +4,10 @@ import { db } from '../firebase'
 
 export default function usePast() {
   const [past, setPast] = useState([])
-  useEffect(() => onSnapshot(collection(db, 'pastSessions'), (q) =>
-    setPast(q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date?.seconds ?? 0) - (a.date?.seconds ?? 0))),
+  useEffect(() => onSnapshot(
+    collection(db, 'pastSessions'),
+    (q) => setPast(q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date?.seconds ?? 0) - (a.date?.seconds ?? 0))),
+    () => {},
   ), [])
   const totals = new Map()
   for (const s of past)

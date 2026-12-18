@@ -1,17 +1,23 @@
 const MEDALS = {
-  1: ['bg-yellow-400 text-uno-black', '★'],
-  2: ['bg-gray-300 text-uno-black', '☆'],
-  3: ['bg-amber-700 text-white', '☆'],
+  1: 'bg-uno-yellow text-uno-black border-white',
+  2: 'bg-uno-silver text-uno-black border-white',
+  3: 'bg-uno-orange text-uno-black border-white',
 }
 
-export default function RankBadge({ rank }) {
-  const [style, icon] = MEDALS[rank] ?? ['bg-uno-black text-white', '']
+export default function RankBadge({ rank, size = 'md' }) {
+  const style = MEDALS[rank] ?? 'bg-uno-elevated text-ink-muted border-white/20'
+  const dim = size === 'projector'
+    ? 'size-10 text-lg rounded-full'
+    : size === 'sm'
+      ? 'size-6 text-xs rounded-full'
+      : 'size-8 text-sm rounded-full'
+
   return (
     <span
       aria-label={`Rank ${rank}`}
-      className={`inline-flex size-11 items-center justify-center rounded-full border-2 border-white text-lg font-extrabold lg:size-20 lg:border-4 lg:text-4xl ${style}`}
+      className={`inline-grid shrink-0 place-items-center border font-mono font-extrabold tabular-nums ${dim} ${style}`}
     >
-      {icon}{rank}
+      {rank}
     </span>
   )
 }

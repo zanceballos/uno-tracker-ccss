@@ -1,62 +1,115 @@
-import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { signOut } from 'firebase/auth'
-import { auth } from '../firebase'
-import { setRole } from '../role'
+import { Link, useLocation } from 'react-router-dom'
+import { TOURNAMENT_CONFIG } from '../config/tournament'
+import { useApp } from '../context'
+import { HomeIcon, RadioIcon, ShieldIcon, TrophyIcon, TvIcon, UnoMark, UserPlusIcon } from './Icons'
+import RulesButton from './RulesButton'
 
-const ITEMS = {
-  player: [
-    { to: '/home', icon: '🏠', label: 'Home', short: 'Home' },
-    { to: '/join', icon: '✋', label: 'Join', short: 'Join' },
-    { to: '/session', icon: '🔴', label: 'Live Game', short: 'Live' },
-    { to: '/leaderboards', icon: '🏆', label: 'Leaderboards', short: 'Scores' },
-  ],
-  organiser: [
-    { to: '/admin', icon: '📋', label: 'Dashboard', short: 'Home' },
-    { to: '/leaderboards', icon: '🏆', label: 'Leaderboards', short: 'Scores' },
-  ],
-}
+// Responsive Black UNO Top Bar tuned cleanly for Mobile (bottom bar), iPad (768px-1024px), and Desktop (1280px+).
+export default function NavBar() {
+  const { pathname } = useLocation()
+  const { session, isAdmin } = useApp()
+  const status = session?.status
+  const isLive = ['closed', 'round1', 'round2', 'round3', 'playoff', 'final', 'done'].includes(status)
 
-export default function NavBar({ role, brand }) {
-  const [more, setMore] = useState(false)
-  const { pathname, hash } = useLocation()
-  const navigate = useNavigate()
-  const switchRole = () => { setRole(null); setMore(false); navigate('/') }
-  const logout = async () => { await signOut(auth); switchRole() }
-  const item = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white md:min-h-0 md:h-10 md:flex-none md:flex-row md:gap-2 md:rounded-full md:px-4 md:text-[15px] md:font-semibold'
+  const links = [
+    { to: '/', label: 'Home', short: 'Home', Icon: HomeIcon, active: pathname === '/' || pathname === '/home' },
+    ...(status === 'registration'
+      ? [{ to: '/join', label: 'Join', short: 'Join', Icon: UserPlusIcon, active: pathname === '/join' }]
+      : []),
+    ...(isLive
+      ? [{ to: '/session', label: status === 'done' ? 'Results' : 'Live', short: status === 'done' ? 'Results' : 'Live', Icon: RadioIcon, active: pathname === '/session' || pathname === '/live', liveDot: status !== 'done' && status !== 'closed' }]
+      : []),
+    { to: '/leaderboards', label: 'Leaderboards', short: 'Scores', Icon: TrophyIcon, active: pathname === '/leaderboards' },
+  ]
+
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/20 bg-uno-black md:sticky md:top-0 md:bottom-auto md:border-b md:border-t-0 md:border-white/10 md:bg-uno-black/85 md:backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-stretch md:items-center md:gap-1 md:px-4 md:py-3">
-        {brand && (
-          <Link to={role === 'organiser' ? '/admin' : '/home'} className="mr-6 hidden items-center gap-2 text-xl font-extrabold md:flex">
-            <span aria-hidden className="grid size-7 grid-cols-2 overflow-hidden rounded-md border-2 border-white">
-              <i className="bg-uno-red" /><i className="bg-uno-yellow" /><i className="bg-uno-green" /><i className="bg-uno-blue" />
-            </span>
-            Uno Tracker
-          </Link>
-        )}
-        {ITEMS[role].map((i) => {
-          const [path, h = ''] = i.to.split('#')
-          const on = pathname === path && hash === (h && `#${h}`)
-          return (
-            <Link key={i.to} to={i.to} aria-current={on ? 'page' : undefined} className={`${item} ${on ? 'bg-white text-uno-black' : 'text-white md:text-white/70 hover:bg-white/10 md:hover:text-white'}`}>
-              <span aria-hidden className="text-xl md:text-lg">{i.icon}</span>
-              <span className="md:hidden">{i.short}</span><span className="hidden md:inline">{i.label}</span>
+    <>
+      <header className="sticky top-0 z-40 border-b border-white/15 bg-uno-black/95">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-2 px-4">
+          <div className="flex min-w-0 items-center gap-3 lg:gap-5">
+            <Link to="/" className="flex shrink-0 items-center gap-2">
+              <UnoMark className="size-7" />
+              <span className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
+                {TOURNAMENT_CONFIG.appName}
+              </span>
             </Link>
-          )
-        })}
-        <div className="relative flex flex-1 md:ml-auto md:flex-none">
-          <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className={`${item} w-full text-white md:text-white/70 hover:bg-white/10 md:hover:text-white`}>
-            <span aria-hidden className="text-xl md:text-lg">⋯</span><span className="md:hidden">More</span><span className="hidden md:inline">Menu</span>
-          </button>
-          {more && (
-            <div className="absolute bottom-full right-1 mb-2 flex w-56 flex-col gap-1 rounded-2xl border-2 border-white bg-uno-charcoal p-2 shadow-xl md:bottom-auto md:right-0 md:top-full md:mb-0 md:mt-2">
-              <button type="button" onClick={switchRole} className="min-h-12 rounded-xl px-3 text-left font-bold hover:bg-white/10">🔄 Switch role</button>
-              {role === 'organiser' && <button type="button" onClick={logout} className="min-h-12 rounded-xl px-3 text-left font-bold hover:bg-white/10">🚪 Log out</button>}
-            </div>
-          )}
+
+            {/* iPad & Desktop Segmented Pill Nav */}
+            <nav aria-label="Main" className="hidden items-center gap-1 rounded-full border border-white/20 bg-uno-card p-1 md:flex">
+              {links.map((item) => {
+                const Icon = item.Icon
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    aria-current={item.active ? 'page' : undefined}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] transition lg:px-3.5 ${
+                      item.active
+                        ? 'bg-white text-uno-black'
+                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="size-3.5" />
+                    <span>{item.label}</span>
+                    {item.liveDot && (
+                      <span className="size-2 rounded-full bg-uno-green animate-live-pulse" aria-hidden="true" />
+                    )}
+                  </Link>
+                )
+              })}
+            </nav>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to="/display"
+              title="Open Projector Mode"
+              className="hidden min-h-9 items-center gap-1.5 rounded-full border border-white/30 bg-uno-elevated px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-white shadow-[2px_2px_0_0_rgba(255,255,255,0.2)] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:border-white sm:inline-flex"
+            >
+              <TvIcon className="size-3.5 text-uno-blue" />
+              <span className="hidden lg:inline">Projector</span>
+            </Link>
+            <RulesButton />
+            <Link
+              to="/admin"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-uno-yellow bg-uno-yellow px-3.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-uno-black shadow-[2px_2px_0_0_#FFFFFF] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0_0_#FFFFFF] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+            >
+              <ShieldIcon className="size-3.5" />
+              <span className="hidden sm:inline">{isAdmin ? 'Admin' : 'Organiser'}</span>
+            </Link>
+          </div>
         </div>
-      </div>
-    </nav>
+      </header>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-white/20 bg-uno-black pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        <div className="mx-auto flex max-w-md items-stretch">
+          {links.map((item) => {
+            const Icon = item.Icon
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={item.active ? 'page' : undefined}
+                className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider transition ${
+                  item.active ? 'bg-white text-uno-black' : 'text-white/75 hover:text-white'
+                }`}
+              >
+                <span className="relative">
+                  <Icon className="size-5" />
+                  {item.liveDot && (
+                    <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-uno-green animate-live-pulse" />
+                  )}
+                </span>
+                <span>{item.short}</span>
+              </Link>
+            )
+          })}
+        </div>
+      </nav>
+    </>
   )
 }

@@ -23,7 +23,7 @@ export default function useSession() {
     const base = doc(db, 'sessions', sessionId)
     const unsubs = [
       onSnapshot(base, (s) => patch({ session: s.exists() && !s.data().deleted ? { id: s.id, ...s.data() } : null, sessionLoaded: true }), () => patch({ sessionLoaded: true })),
-      onSnapshot(collection(base, 'teams'), (q) => patch({ teams: q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.number - b.number) })),
+      onSnapshot(collection(base, 'teams'), (q) => patch({ teams: q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.number - b.number) }), () => {}),
       onSnapshot(collection(base, 'players'), (q) => patch({ players: q.docs.map((d) => ({ id: d.id, ...d.data() })), playersReady: true }), () => patch({ playersReady: true })),
     ]
     return () => unsubs.forEach((u) => u())

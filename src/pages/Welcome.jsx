@@ -1,217 +1,232 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { fmtDate } from '../fmtDate'
+import { Link, useNavigate } from 'react-router-dom'
 import Button from '../components/Button'
+import { CrownIcon, TvIcon } from '../components/Icons'
 import LeaveTeam from '../components/LeaveTeam'
 import Modal from '../components/Modal'
-import TeamDetails from '../components/TeamDetails'
-import Podium from '../components/Podium'
-import { WILD_BG, teamColor } from '../components/teamColors'
-import NameList from '../components/NameList'
 import TeamBadge from '../components/TeamBadge'
+import TeamDetails from '../components/TeamDetails'
+import { resolveTeamColor } from '../components/teamColors'
+import UnoCardShowcase from '../components/three/UnoCardShowcase'
+import { STATUS_META, TOURNAMENT_CONFIG } from '../config/tournament'
 import { useApp } from '../context'
+import { fmtDate } from '../fmtDate'
 import usePast from '../hooks/usePast'
 
-const BANNER = {
-  upcoming: ['Coming soon', 'Registration opens soon. Check back here!'],
-  registration: ['Registration is open', 'Grab your team code and jump in.'],
-  closed: ['Registration closed', 'Teams are locked. Find out who is on your team.'],
-  round1: ['Round 1 is live', 'Find your table and play!'],
-  round2: ['Round 2 is live', 'New tables, new rivals.'],
-  round3: ['Round 3 is live', 'Last round before the final.'],
-  playoff: ['Tie-break play-off', 'Tied teams play one game for the last finalist spot.'],
-  final: ['Finals are on!', 'The top teams battle for the win.'],
-  done: ['Session finished', 'Check out the final results.'],
-}
-
-const PANEL = 'rounded-3xl border border-white/15 bg-uno-charcoal p-4'
-const ROW = 'w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:bg-white/10 active:scale-[0.99]'
-const names = (t) => (t.members?.length ? t.members.join(', ') : t.name)
-const EMPTY = 'rounded-2xl border-2 border-dashed border-white/40 px-4 py-6 text-center text-lg text-white/80'
-const MEDAL = ['🥇', '🥈', '🥉']
-
-const REWARDS = [
-  ['Chagee', '/chagee-1.svg'],
-  ['iTea', '/itea.jpeg'],
-  ['KOI', '/koilogo.jpg'],
-]
-
-export function HallOfFame({ past, onSelect }) {
-  const winners = past
-    .filter((s) => s.standings?.length)
-    .map((s) => ({ ...s.standings[0], id: s.id, session: s.name, date: s.date }))
-    .sort((a, b) => b.points - a.points || (b.date?.seconds ?? 0) - (a.date?.seconds ?? 0))
-  if (!winners.length) {
-    return (
-      <section className={PANEL}>
-        <h2 className="mb-3 text-2xl font-extrabold">🏆 Hall of fame</h2>
-        <p className={EMPTY}>No winners yet. The champion of each session will be crowned here!</p>
-      </section>
-    )
-  }
-  const [best, ...rest] = winners
-  return (
-    <section className={PANEL}>
-      <h2 className="text-2xl font-extrabold">🏆 Hall of fame</h2>
-      <p className="mb-3 text-sm text-white/70">Winning teams of every session, ranked by points. Tap a team for details.</p>
-      <button type="button" onClick={() => onSelect(best)} className="w-full rounded-3xl border-4 border-white bg-yellow-400 p-4 text-center text-uno-black transition active:scale-[0.99]">
-        <span className="block text-sm font-bold uppercase tracking-widest">Best team overall</span>
-        <span className="block break-words text-2xl font-extrabold">{names(best)}</span>
-        {best.members?.length > 0 && <TeamBadge colorIndex={best.colorIndex} name={best.name} className="mt-1 text-base" />}
-        <span className="mt-1 block font-bold">{best.points} points · {best.session} · {fmtDate(best.date)}</span>
-      </button>
-      {rest.length > 0 && (
-        <>
-          <h3 className="mb-2 mt-5 text-sm font-bold uppercase tracking-wider text-white/70">Other winning teams</h3>
-          <ol className="flex flex-col gap-2">
-            {rest.map((w, i) => (
-              <li key={w.id}>
-                <button type="button" onClick={() => onSelect(w)} className={ROW}>
-                  <span className="flex items-start justify-between gap-2 font-bold">
-                    <span className="break-words">{MEDAL[i + 1] ?? `${i + 2}.`} {names(w)}</span>
-                    <span className="shrink-0 tabular-nums">{w.points} pts</span>
-                  </span>
-                  {w.members?.length > 0 && <TeamBadge colorIndex={w.colorIndex} name={w.name} className="mt-1 text-sm" />}
-                  <span className="block text-xs text-white/60">{w.session} · {fmtDate(w.date)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
-    </section>
-  )
-}
-
-export function PastBoards({ past, onSelect }) {
-  const [open, setOpen] = useState(null)
-  const show = (s) => (t) => onSelect({ ...t, session: s.name, date: s.date })
-  return (
-    <section className={PANEL}>
-      <h2 className="mb-3 text-2xl font-extrabold">Past leaderboards</h2>
-      {!past.length && <p className={EMPTY}>No past sessions yet. Finished leaderboards will be saved here.</p>}
-      <ul className="flex flex-col gap-2">
-        {past.map((s) => (
-          <li key={s.id} className="rounded-2xl border border-white/10 bg-white/5">
-            <button aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)} className="flex min-h-12 w-full items-center justify-between gap-2 px-4 text-left font-bold">
-              <span>{s.name} <span className="text-sm font-medium text-white/70">· {fmtDate(s.date)}</span></span>
-              <span aria-hidden>{open === s.id ? '−' : '+'}</span>
-            </button>
-            {open === s.id && (
-              <div className="px-3 pb-3">
-                <Podium onSelect={show(s)} items={(s.standings ?? []).map((t) => ({ ...t, sub: t.finalAward != null ? `Final: ${t.finalAward} pts` : undefined }))} date={fmtDate(s.date)} />
-                {s.winners?.length > 0 && (
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-white/70">Round winners</p>
-                    <ul className="text-sm">{s.winners.map((w, i) => <li key={i}>{w.round} · Table {w.table}: <b>{w.team}</b></li>)}</ul>
-                  </div>
-                )}
-                <ol start={4} className="mt-3 space-y-1">
-                  {(s.standings ?? []).slice(3).map((t, i) => (
-                    <li key={t.name}>
-                      <button type="button" onClick={() => show(s)(t)} className="w-full rounded-lg px-2 py-1 text-left hover:bg-white/5">
-                        <span className="flex justify-between gap-2"><span className="flex min-w-0 gap-2"><span>{i + 4}.</span><NameList team={t} /></span><b className="shrink-0 tabular-nums">{t.points}</b></span>
-                        {t.members?.length > 0 && <span className="block pl-5"><TeamBadge colorIndex={t.colorIndex} name={t.name} className="mt-0.5 text-xs" /></span>}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-export function OverallPlayers({ ranking }) {
-  return (
-    <section className={PANEL}>
-      <h2 className="mb-3 text-2xl font-extrabold">Overall players</h2>
-      {!ranking.length && <p className={EMPTY}>No player rankings yet. Play a session to get on the board!</p>}
-      <ol hidden={!ranking.length} className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5 px-3">
-        {ranking.slice(0, 10).map((p, i) => (
-          <li key={p.name} className="flex justify-between gap-2 py-2">
-            <span className="break-words">{MEDAL[i] ?? `${i + 1}.`} {p.name}</span>
-            <span className="shrink-0"><b className="tabular-nums">{p.points} pts</b> <span className="text-sm text-white/70">· {p.sessions} {p.sessions === 1 ? 'session' : 'sessions'}</span></span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}
-
 export default function Welcome() {
-  const { session, myTeam, loading } = useApp()
-  const { past, ranking } = usePast()
+  const { session, myTeam, teams, players, loading } = useApp()
+  const { past } = usePast()
   const [detail, setDetail] = useState(null)
   const navigate = useNavigate()
+
   const status = session?.status ?? 'upcoming'
-  const [title, text] = BANNER[status]
-  const c = myTeam && teamColor(myTeam.colorIndex)
+  const meta = STATUS_META[status] ?? STATUS_META.upcoming
+  const isLive = ['closed', 'round1', 'round2', 'round3', 'playoff', 'final', 'done'].includes(status)
+  const myColor = myTeam ? resolveTeamColor(myTeam) : null
+  const activeTeamsCount = teams.filter((t) => t.members?.length).length
+
+  const topWinner = past
+    .filter((s) => s.standings?.length)
+    .map((s) => ({ ...s.standings[0], id: s.id, session: s.name, date: s.date }))
+    .sort((a, b) => b.points - a.points || (b.date?.seconds ?? 0) - (a.date?.seconds ?? 0))[0] ?? null
+
   return (
-    <div className="pt-4">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_1fr] lg:items-start">
-        <div>
-          <h1 className="text-center text-5xl font-extrabold leading-none">{session?.name ?? 'Uno Night'}</h1>
-          <div className={`${WILD_BG} mt-5 rounded-3xl p-1`}>
-            <div className="rounded-[20px] bg-uno-black px-5 py-6 text-center">
-              {loading ? <p>Loading…</p> : (
-                <>
-                  <p className="text-3xl font-extrabold">{title}</p>
-                  <p className="mt-1 text-lg">{text}</p>
-                  {session && <p className="mt-3 text-sm text-white/80">{status === 'done' ? 'Played on' : 'Session date'}: <b>{fmtDate(session.date)}</b></p>}
-                  {status === 'done' && <p className="text-sm text-white/80">The next session will be announced here.</p>}
-                </>
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+      {/* 01 / HERO TOURNAMENT PASS */}
+      <div className="uno-wild-frame rounded-3xl">
+        <section className="rounded-[21px] bg-uno-black p-5 sm:p-7 lg:p-8">
+          <div className="grid items-center gap-6 md:grid-cols-[1fr_15rem] lg:grid-cols-[1fr_18rem] lg:gap-8">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="uno-stamp">
+                  {['round1', 'round2', 'round3', 'playoff', 'final'].includes(status) && (
+                    <span className="size-2 rounded-full bg-uno-green animate-live-pulse" />
+                  )}
+                  01 / {meta.label}
+                </span>
+                {session && (
+                  <span className="rounded-full border border-white/20 px-3 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                    {fmtDate(session.date)}
+                  </span>
+                )}
+              </div>
+
+              <h1 className="mt-4 font-display text-3xl font-bold leading-[1.08] text-white sm:text-4xl lg:text-5xl">
+                {loading ? 'Loading…' : (session?.name ?? 'Uno Night')}
+              </h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
+                {meta.summary}
+              </p>
+
+              {/* Boarding-pass 3-stat strip */}
+              {session && (
+                <div className="mt-5 grid grid-cols-3 gap-2 sm:max-w-md sm:gap-3">
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-white/20 bg-uno-card px-3 py-2.5 text-center">
+                    <span className="flex min-h-7 items-center font-mono text-xl font-extrabold tabular-nums leading-none text-white sm:min-h-8 sm:text-2xl">
+                      {players.length}
+                    </span>
+                    <span className="mt-1 block font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-ink-muted">Players</span>
+                  </div>
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-white/20 bg-uno-card px-3 py-2.5 text-center">
+                    <span className="flex min-h-7 items-center font-mono text-xl font-extrabold tabular-nums leading-none text-uno-yellow sm:min-h-8 sm:text-2xl">
+                      {activeTeamsCount || teams.length}
+                    </span>
+                    <span className="mt-1 block font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-ink-muted">Teams</span>
+                  </div>
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-white/20 bg-uno-card px-3 py-2.5 text-center">
+                    <span className="flex min-h-7 items-center font-mono text-sm font-extrabold uppercase leading-none text-uno-green sm:min-h-8 sm:text-base">
+                      {session.mode === 'mixed' ? 'Mixed' : 'Choose'}
+                    </span>
+                    <span className="mt-1 block font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-ink-muted">Mode</span>
+                  </div>
+                </div>
               )}
+
+              {/* Registered Player Pass */}
+              {myTeam && (
+                <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border-2 border-white/80 bg-uno-card px-4 py-3 pl-5">
+                  <span aria-hidden="true" className={`absolute bottom-2 left-0 top-2 w-1.5 rounded-r-full ${myColor.bar}`} />
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-muted">Your Seat</span>
+                    <TeamBadge color={myTeam.color} colorIndex={myTeam.colorIndex} name={myTeam.name} size="sm" pill />
+                  </div>
+                  <LeaveTeam />
+                </div>
+              )}
+
+              {/* Dashed Boarding-Pass Divider + Tactile Action Buttons */}
+              <div className="mt-6 border-t border-dashed border-white/20 pt-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  {status === 'registration' && !myTeam && (
+                    <Button variant="yellow" size="lg" className="w-full sm:w-auto" onClick={() => navigate('/join')}>
+                      Join Tournament →
+                    </Button>
+                  )}
+                  {isLive && (
+                    <Button variant="primary" size="lg" className="w-full sm:w-auto" onClick={() => navigate('/session')}>
+                      {status === 'done' ? 'See Final Results →' : myTeam ? 'Go to My Table →' : 'Watch Live Game →'}
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="md" className="flex-1 sm:flex-none" onClick={() => navigate('/display')}>
+                    <TvIcon className="size-3.5 text-uno-blue" />
+                    Projector ↗
+                  </Button>
+                  <Button variant="ghost" size="md" className="flex-1 sm:flex-none" onClick={() => navigate('/leaderboards')}>
+                    Leaderboards →
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <UnoCardShowcase mode="hero" />
             </div>
           </div>
-          <div className="mt-5 flex flex-col items-center gap-3">
-            {status === 'registration' && !myTeam && <Button variant="primary" className="w-full" onClick={() => navigate('/join')}>Join</Button>}
-            {myTeam && (
-              <>
-                <p className={`w-full rounded-2xl border-4 border-white px-4 py-3 text-center text-xl font-extrabold ${c.bg} ${c.text}`}>
-                  {c.letter} · You're in Team {myTeam.name}
-                </p>
-                <LeaveTeam />
-                {!['upcoming', 'registration'].includes(status) && <Button className="w-full" onClick={() => navigate('/session')}>{status === 'done' ? 'See results' : 'Go to my team'}</Button>}
-              </>
-            )}
-          </div>
-          {!myTeam && ['closed', 'round1', 'round2', 'round3', 'playoff', 'final', 'done'].includes(status) && (
-            <Button className="mt-3 w-full" onClick={() => navigate('/session')}>{status === 'done' ? 'See results' : 'Watch live: players and points'}</Button>
-          )}
-          <div className={`${WILD_BG} mt-6 rounded-3xl p-1`}>
-            <div className="rounded-[20px] bg-uno-black p-4 text-center">
-              <p className="text-2xl font-extrabold">{status === 'registration' ? 'Scan to join!' : 'Scan to follow the game'}</p>
-              <p className="mb-3 text-sm text-white/80">Point your phone camera at the code</p>
-              <img src="/qr-code.png" alt="QR code that opens this website" width="224" height="224" className="mx-auto size-48 rounded-2xl bg-white p-2 lg:size-56" />
-              <p className="mt-3 text-sm text-white/80">Or join via</p>
-              <a href="https://uno-tracker-f0143.web.app" className="inline-flex min-h-12 items-center break-all text-lg font-extrabold text-uno-yellow underline">uno-tracker-f0143.web.app</a>
+        </section>
+      </div>
+
+      {/* 02 & 03 / CLEAN 2-CARD ROW (Mobile 1-col, iPad & Desktop equal-height 2-col) */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="uno-panel flex flex-col overflow-hidden rounded-2xl">
+          <div aria-hidden="true" className="uno-strip-blue h-2 w-full shrink-0 border-b border-white/15" />
+          <div className="flex flex-1 flex-col items-center justify-center gap-5 p-5 text-center sm:p-6 lg:flex-row lg:justify-start lg:text-left">
+            <img
+              src={TOURNAMENT_CONFIG.qrCodeSrc}
+              alt="QR code to open Uno Tracker"
+              width="136"
+              height="136"
+              className="size-32 shrink-0 rounded-xl border-2 border-white bg-white p-2 shadow-[3px_3px_0_0_rgba(255,255,255,0.2)] sm:size-36"
+            />
+            <div className="min-w-0">
+              <span className="uno-stamp">02 / QR PASS</span>
+              <h2 className="mt-2 font-display text-2xl font-bold text-white">
+                {status === 'registration' ? 'Scan to join' : 'Follow on mobile'}
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Point your phone camera at the QR code or open:
+              </p>
+              <a
+                href={TOURNAMENT_CONFIG.liveUrl}
+                className="mt-2.5 inline-block break-all font-mono text-xs font-bold text-uno-yellow underline underline-offset-4 hover:text-white"
+              >
+                {TOURNAMENT_CONFIG.liveUrlDisplay} ↗
+              </a>
             </div>
           </div>
-          <section className="mt-4 rounded-3xl border-4 border-yellow-400 bg-uno-charcoal p-4 text-center">
-            <p aria-hidden className="text-3xl">🧋</p>
-            <h2 className="text-xl font-extrabold">This week's winner reward</h2>
-            <p className="text-white/80">A bubble tea of their choice!</p>
-            <ul className="mt-3 flex justify-center gap-4">
-              {REWARDS.map(([name, src]) => (
-                <li key={name} className="flex flex-col items-center gap-1">
-                  <img src={src} alt={`${name} logo`} className="size-20 rounded-full border-4 border-white bg-white object-contain p-1.5" />
-                  <span className="text-sm font-bold">{name}</span>
+        </section>
+
+        <section className="uno-panel flex flex-col overflow-hidden rounded-2xl">
+          <div aria-hidden="true" className="uno-strip-yellow h-2 w-full shrink-0 border-b border-white/15" />
+          <div className="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
+            <div>
+              <span className="uno-stamp">03 / WINNER PRIZE</span>
+              <h2 className="mt-2 font-display text-2xl font-bold text-white">
+                {TOURNAMENT_CONFIG.rewards.title}
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">{TOURNAMENT_CONFIG.rewards.subtitle}</p>
+            </div>
+            <ul className="flex flex-wrap items-center gap-4 border-t border-dashed border-white/18 pt-4">
+              {TOURNAMENT_CONFIG.rewards.items.map((r) => (
+                <li key={r.name} className="flex flex-col items-center gap-1.5">
+                  <img
+                    src={r.src}
+                    alt={`${r.name} logo`}
+                    className="size-14 rounded-full border-2 border-white bg-white object-contain p-1.5 shadow-[2px_2px_0_0_rgba(255,255,255,0.2)]"
+                  />
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white/85">{r.name}</span>
                 </li>
               ))}
             </ul>
-          </section>
-        </div>
-        <div className="flex flex-col gap-6">
-          <HallOfFame past={past} onSelect={setDetail} />
-          <PastBoards past={past} onSelect={setDetail} />
-          <OverallPlayers ranking={ranking} />
-        </div>
+          </div>
+        </section>
       </div>
-      {detail && <Modal title="Team details" onClose={() => setDetail(null)}><TeamDetails team={detail} /></Modal>}
+
+      {/* 04 / COMPACT REIGNING CHAMPION BANNER */}
+      {topWinner && (
+        <section className="uno-panel-yellow flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
+          <button
+            type="button"
+            onClick={() => setDetail(topWinner)}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left"
+          >
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border-2 border-uno-black bg-uno-yellow text-uno-black shadow-[3px_3px_0_0_#FFFFFF]">
+              <CrownIcon className="size-6" />
+            </span>
+            <div className="min-w-0">
+              <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.12em] text-uno-yellow">
+                04 / HALL OF FAME · BEST TEAM OVERALL
+              </span>
+              <p className="mt-0.5 truncate font-display text-xl font-bold text-white">
+                {topWinner.members?.length ? topWinner.members.join(', ') : topWinner.name}
+              </p>
+              <p className="font-mono text-xs text-ink-muted">
+                {topWinner.name} · {topWinner.points} PTS · {topWinner.session}
+              </p>
+            </div>
+          </button>
+
+          <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
+            <Link
+              to="/hall-of-fame"
+              className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 border-uno-yellow bg-uno-yellow px-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-uno-black shadow-[3px_3px_0_0_#FFFFFF] transition hover:-translate-x-[1px] hover:-translate-y-[1px] sm:flex-none"
+            >
+              3D Hall of Fame →
+            </Link>
+            <Link
+              to="/leaderboards"
+              className="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 border-white bg-uno-elevated px-5 font-mono text-xs font-bold uppercase tracking-[0.1em] text-white shadow-[3px_3px_0_0_rgba(255,255,255,0.28)] transition hover:-translate-x-[1px] hover:-translate-y-[1px] sm:flex-none"
+            >
+              All Leaderboards →
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {detail && (
+        <Modal title="Team Details" onClose={() => setDetail(null)}>
+          <TeamDetails team={detail} />
+        </Modal>
+      )}
     </div>
   )
 }
