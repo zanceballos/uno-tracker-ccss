@@ -50,6 +50,7 @@ export const PlusIcon = (p) => <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>
 export const MinusIcon = (p) => <Svg {...p}><path d="M5 12h14" /></Svg>
 export const SearchIcon = (p) => <Svg {...p}><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></Svg>
 export const QrIcon = (p) => <Svg {...p}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h1" /></Svg>
+export const InfoIcon = (p) => <Svg {...p}><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5" /><path d="M12 8h.01" /></Svg>
 
 export function GitHubIcon({ className = 'size-5', ...props }) {
   return (

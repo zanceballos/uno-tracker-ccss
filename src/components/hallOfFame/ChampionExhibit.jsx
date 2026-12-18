@@ -157,9 +157,14 @@ export default function ChampionExhibit({
   useEffect(() => {
     return () => {
       washMaterial.dispose()
+    }
+  }, [washMaterial])
+
+  useEffect(() => {
+    return () => {
       lensMaterial.dispose()
     }
-  }, [washMaterial, lensMaterial])
+  }, [lensMaterial])
 
   // Reset cursor if unmounted while hovered
   useEffect(() => {

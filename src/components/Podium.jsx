@@ -1,6 +1,9 @@
+import { motion } from 'framer-motion'
+import { SAFE_VIEWPORT, cardDeal } from '../lib/motion'
 import { CrownIcon } from './Icons'
 import NameList from './NameList'
 import TeamBadge from './TeamBadge'
+import { RollingNumber } from './motion/TactilePrimitives'
 import { resolveTeamColor } from './teamColors'
 
 const SLOTS = [
@@ -8,6 +11,7 @@ const SLOTS = [
     place: '1ST',
     num: '01',
     order: 'order-2',
+    delay: 0.14,
     height: 'min-h-36 sm:min-h-40',
     projHeight: 'min-h-52',
     pedestal: 'bg-uno-yellow text-uno-black border-2 border-white shadow-[4px_0_0_0_rgba(255,255,255,0.22)]',
@@ -17,6 +21,7 @@ const SLOTS = [
     place: '2ND',
     num: '02',
     order: 'order-1',
+    delay: 0.06,
     height: 'min-h-28 sm:min-h-32',
     projHeight: 'min-h-40',
     pedestal: 'bg-uno-silver text-uno-black border-2 border-white shadow-[4px_0_0_0_rgba(255,255,255,0.16)]',
@@ -26,6 +31,7 @@ const SLOTS = [
     place: '3RD',
     num: '03',
     order: 'order-3',
+    delay: 0,
     height: 'min-h-24 sm:min-h-28',
     projHeight: 'min-h-32',
     pedestal: 'bg-uno-orange text-uno-black border-2 border-white shadow-[4px_0_0_0_rgba(255,255,255,0.16)]',
@@ -53,7 +59,14 @@ export default function Podium({ items, date, onSelect, projector = false }) {
           const s = SLOTS[i]
           const c = resolveTeamColor(t)
           return (
-            <li key={`${t.id ?? t.name}-${i}`} className={`flex min-w-0 flex-col items-center ${s.order}`}>
+            <motion.li
+              key={t.id ?? `${t.name}-${i}`}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={SAFE_VIEWPORT}
+              transition={{ ...cardDeal, delay: s.delay }}
+              className={`flex min-w-0 flex-col items-center ${s.order}`}
+            >
               <Tag
                 type={onSelect ? 'button' : undefined}
                 onClick={onSelect ? () => onSelect(t) : undefined}
@@ -103,7 +116,7 @@ export default function Podium({ items, date, onSelect, projector = false }) {
                 <span className={`mt-1 font-mono font-extrabold tabular-nums leading-none ${
                   projector ? 'text-5xl xl:text-6xl' : 'text-3xl sm:text-4xl'
                 }`}>
-                  {t.points ?? 0}
+                  <RollingNumber value={t.points ?? 0} />
                 </span>
                 <span className={`mt-1 font-mono font-bold uppercase tracking-[0.12em] ${s.subColor} ${
                   projector ? 'text-xs' : 'text-[10px]'
@@ -111,7 +124,7 @@ export default function Podium({ items, date, onSelect, projector = false }) {
                   PTS
                 </span>
               </div>
-            </li>
+            </motion.li>
           )
         })}
       </ol>

@@ -87,7 +87,7 @@ describe('Global propagation with custom team names & locked colors', () => {
     assert.equal(seated.length, 1)
     assert.equal(seated[0].teamId, 't2')
     assert.equal(seated[0].teamName, 'The Wild Cards')
-    assert.equal(seated[0].teamHex, '#FFDE00')
+    assert.equal(seated[0].teamHex, '#F5C400')
   })
 
   it('matches Hall of Fame exhibits by stable teamId even when custom team name contains "&"', () => {
@@ -122,7 +122,7 @@ describe('Global propagation with custom team names & locked colors', () => {
     assert.equal(exhibits[0].teamId, 't2')
     assert.equal(exhibits[0].teamName, 'Wild & Free')
     assert.equal(exhibits[0].colorToken, 'yellow')
-    assert.equal(exhibits[0].color.hex, '#FFDE00')
+    assert.equal(exhibits[0].color.hex, '#F5C400')
     assert.equal(exhibits[0].firstPlaceFinishes, 2)
     assert.ok(exhibits[0].highlights.some((h) => h.includes('Fair-Play Rotation')))
   })

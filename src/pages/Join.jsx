@@ -1,15 +1,18 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import { Link, Navigate } from 'react-router-dom'
 import { doc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore'
 import Button from '../components/Button'
 import { CheckIcon, ClockIcon } from '../components/Icons'
 import LeaveTeam from '../components/LeaveTeam'
 import TeamBadge from '../components/TeamBadge'
+import { CardFlipLoader } from '../components/motion/Loaders'
 import { resolveTeamColor } from '../components/teamColors'
 import { useApp, useConfirm } from '../context'
 import { db } from '../firebase'
 import useOnline from '../hooks/useOnline'
 import { leaveTeam } from '../leaveTeam'
+import { INVALID_SHAKE } from '../lib/motion'
 import { findTeamByCodeOrName, formatTeamHeading } from '../logic/teamName'
 
 export default function Join() {
@@ -21,13 +24,19 @@ export default function Join() {
   const [code, setCode] = useState('')
   const [showCodeInput, setShowCodeInput] = useState(false)
   const [err, setErr] = useState('')
+  const [shakeCount, setShakeCount] = useState(0)
   const [busy, setBusy] = useState(false)
   const online = useOnline()
 
+  const fail = (message) => {
+    setErr(message)
+    setShakeCount((n) => n + 1)
+  }
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-xl py-16 text-center text-sm font-semibold text-ink-muted">
-        Loading registration…
+      <div className="mx-auto max-w-xl overflow-hidden rounded-3xl border border-white/15">
+        <CardFlipLoader caption="OPENING REGISTRATION…" compact />
       </div>
     )
   }
@@ -139,8 +148,8 @@ export default function Join() {
   const submit = async (e) => {
     e.preventDefault()
     setErr('')
-    if (!user) return setErr('Could not connect. Refresh the page and try again.')
-    if (!name.trim()) return setErr('Please enter your first name or nickname.')
+    if (!user) return fail('Could not connect. Refresh the page and try again.')
+    if (!name.trim()) return fail('Please enter your first name or nickname.')
 
     if (mixed) {
       setBusy(true)
@@ -161,8 +170,8 @@ export default function Join() {
     }
 
     const team = pickedTeam
-    if (!team) return setErr('Pick a team below or enter a team name or code like "Yellow 2".')
-    if ((team.size ?? 0) >= 4) return setErr(`${formatTeamHeading(team.name)} is full (4 players). Pick another team.`)
+    if (!team) return fail('Pick a team below or enter a team name or code like "Yellow 2".')
+    if ((team.size ?? 0) >= 4) return fail(`${formatTeamHeading(team.name)} is full (4 players). Pick another team.`)
 
     setBusy(true)
     try {
@@ -326,9 +335,14 @@ export default function Join() {
         </p>
       )}
       {err && (
-        <p role="alert" className="mt-4 rounded-2xl border-2 border-uno-red bg-uno-red/15 px-4 py-3 text-sm font-bold text-[#FF8A8E]">
+        <motion.p
+          key={`join-err-${shakeCount}`}
+          animate={INVALID_SHAKE}
+          role="alert"
+          className="mt-4 rounded-2xl border-2 border-uno-red bg-uno-red/15 px-4 py-3 text-sm font-bold text-[#FF8A8E]"
+        >
           {err}
-        </p>
+        </motion.p>
       )}
 
       <Button type="submit" variant="yellow" size="lg" disabled={busy || !online} className="mt-5 w-full">

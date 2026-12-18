@@ -1,4 +1,6 @@
-import { AlertIcon, CheckIcon, ChevronDownIcon } from '../components/Icons'
+import { motion } from 'framer-motion'
+import { AlertIcon, ChevronDownIcon } from '../components/Icons'
+import { EDITORIAL_EASE, cardSnap, volunteerSnappy } from '../lib/motion'
 
 export function Section({ id, title, hint, collapsible, defaultOpen, danger, action, className = '', children }) {
   const panelClass = danger ? 'uno-panel-red' : 'uno-panel'
@@ -41,22 +43,36 @@ export function Alert({ children, action, tone = 'warn' }) {
   const iconTone = tone === 'danger' ? 'text-uno-red' : 'text-uno-yellow'
 
   return (
-    <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${styles}`}>
+    <motion.div
+      role="status"
+      initial={{ opacity: 0, y: -10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={volunteerSnappy}
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${styles}`}
+    >
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <AlertIcon className={`mt-0.5 size-4 shrink-0 ${iconTone}`} />
         <p className="font-semibold leading-snug">{children}</p>
       </div>
       {action && <div className="shrink-0">{action}</div>}
-    </div>
+    </motion.div>
   )
 }
 
-// Clean Monospace Horizontal Progress Timeline
+/**
+ * Animated Stage Timeline Stepper:
+ * - Active pill indicator (`layoutId="stepper-active-pill"`)
+ * - Hairline progress track growing cleanly via `scaleX` (`transformOrigin: "left"`)
+ * - Crisp SVG checkmark `pathLength` draw-ins on completed steps
+ */
 export function Stepper({ steps, current }) {
   const idx = Math.max(0, steps.findIndex((s) => s.key === current))
+  const progress = steps.length > 1 ? idx / (steps.length - 1) : 1
+
   return (
-    <nav aria-label="Session progress" className="border-b border-dashed border-white/18 pb-3">
-      <ol className="flex items-center gap-4 overflow-x-auto pb-0.5 sm:gap-5">
+    <nav aria-label="Session progress" className="relative pb-3.5">
+      <ol className="flex items-center gap-2 overflow-x-auto pb-1 sm:gap-2.5">
         {steps.map((s, i) => {
           const done = i < idx
           const active = i === idx
@@ -64,28 +80,66 @@ export function Stepper({ steps, current }) {
             <li
               key={s.key}
               aria-current={active ? 'step' : undefined}
-              className="relative flex shrink-0 items-center gap-1.5 pb-1"
+              className="relative flex shrink-0 items-center"
             >
-              {done && <CheckIcon className="size-3.5 text-uno-green" />}
-              {active && <span className="size-2 rounded-full bg-uno-yellow" />}
               <span
-                className={`font-mono text-[11px] uppercase tracking-[0.08em] ${
+                className={`relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors ${
                   active
-                    ? 'font-extrabold text-uno-yellow'
+                    ? 'font-extrabold text-uno-black'
                     : done
-                      ? 'font-semibold text-white/80'
+                      ? 'font-semibold text-white/85'
                       : 'font-semibold text-ink-subtle'
                 }`}
               >
-                {s.label}
+                {active && (
+                  <motion.span
+                    layoutId="stepper-active-pill"
+                    transition={cardSnap}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-uno-yellow shadow-[2px_2px_0_0_rgba(255,255,255,0.28)]"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {done && (
+                    <svg
+                      viewBox="0 0 14 14"
+                      className="size-3.5 shrink-0 text-uno-green"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <motion.path
+                        d="M2.5 7.5L5.6 10.5L11.5 3.5"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: 0.34, ease: EDITORIAL_EASE }}
+                      />
+                    </svg>
+                  )}
+                  {active && (
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-uno-black" />
+                  )}
+                  <span>{s.label}</span>
+                </span>
               </span>
-              {active && (
-                <span aria-hidden="true" className="absolute -bottom-[13px] inset-x-0 h-[2px] bg-uno-yellow" />
-              )}
             </li>
           )
         })}
       </ol>
+
+      {/* Hairline Progress Track growing smoothly via scaleX (GPU-composited) */}
+      <div aria-hidden="true" className="relative mt-2 h-[2px] w-full overflow-hidden rounded-full bg-white/15">
+        <motion.div
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: Math.max(0.06, progress) }}
+          transition={{ duration: 0.42, ease: EDITORIAL_EASE }}
+          style={{ transformOrigin: 'left' }}
+          className="h-full w-full bg-uno-yellow"
+        />
+      </div>
     </nav>
   )
 }

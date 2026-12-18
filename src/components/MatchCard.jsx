@@ -1,6 +1,9 @@
+import { motion } from 'framer-motion'
+import { firstName } from '../firstName'
 import { CheckIcon } from './Icons'
 import NameList from './NameList'
 import TeamBadge from './TeamBadge'
+import { useMotionPref } from './motion/motionContext'
 import { resolveTeamColor } from './teamColors'
 
 const STRIPS = ['uno-strip-red', 'uno-strip-blue', 'uno-strip-green', 'uno-strip-yellow']
@@ -10,19 +13,40 @@ export default function MatchCard({
   teams,
   score = null,
   myTeamId = null,
+  myPlayerId = null,
+  squads = null,
+  players = [],
   isLive = false,
   projector = false,
 }) {
+  const { reduced } = useMotionPref()
   const scored = Boolean(score)
-  const hasMine = teams.some((t) => t.id === myTeamId)
+  const activePlaying = isLive && !scored
+  const playersById = new Map((Array.isArray(players) ? players : []).map((p) => [p.id, p]))
+  const hasMySquad = Boolean(
+    myPlayerId &&
+    squads &&
+    Object.values(squads).some((ids) => Array.isArray(ids) && ids.includes(myPlayerId)),
+  )
+  const hasMine = hasMySquad || (!squads && teams.some((t) => t.id === myTeamId)) || (!myPlayerId && teams.some((t) => t.id === myTeamId))
   const strip = STRIPS[index % STRIPS.length]
 
   return (
     <section
-      className={`overflow-hidden rounded-2xl bg-uno-card ${
+      className={`relative overflow-hidden rounded-2xl bg-uno-card ${
         hasMine ? 'uno-panel-yellow' : 'uno-panel'
       }`}
     >
+      {/* Active Table Heartbeat: subtle calm border-accent cadence on unfinished live tables */}
+      {activePlaying && (
+        <motion.span
+          aria-hidden="true"
+          animate={reduced ? { opacity: 0.85 } : { opacity: [0.3, 1, 0.3] }}
+          transition={reduced ? { duration: 0 } : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl border-2 border-uno-green"
+        />
+      )}
+
       {/* Crisp geometric UNO diagonal top trim (inspired by reference poster cards) */}
       <div aria-hidden="true" className={`h-2.5 w-full border-b border-white/20 ${strip}`} />
 
@@ -71,6 +95,11 @@ export default function MatchCard({
           const cardsLeft = score?.cards?.[tm.id]
           const isWinner = scored && (score.winnerId === tm.id || score.leaders?.includes(tm.id))
           const isMine = tm.id === myTeamId
+          const squadIds = score?.participants?.[tm.id] ?? squads?.[tm.id]
+          const squadNames = Array.isArray(squadIds) && squadIds.length > 0
+            ? squadIds.map((pid) => playersById.get(pid)).filter(Boolean).map((p) => firstName(p.name))
+            : null
+          const displayTeam = squadNames?.length ? { ...tm, members: squadNames } : tm
 
           return (
             <li
@@ -101,7 +130,7 @@ export default function MatchCard({
                   )}
                 </div>
                 <NameList
-                  team={tm}
+                  team={displayTeam}
                   inline
                   className={`mt-1.5 text-ink-muted ${projector ? 'text-lg' : 'text-xs'}`}
                 />

@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import Button from '../components/Button'
 import { PencilIcon, PlusIcon, UserPlusIcon, XIcon } from '../components/Icons'
 import Select from '../components/Select'
+import { useMotionPref } from '../components/motion/motionContext'
 import { resolveTeamColor } from '../components/teamColors'
 import { useConfirm } from '../context'
+import { EDITORIAL_EASE } from '../lib/motion'
 import { lowestPoints } from '../logic/late'
 import { addTeam, addWalkIn, movePlayer, removePlayer, renamePlayer } from './actions'
 import AutoAssign from './AutoAssign'
@@ -72,20 +75,27 @@ function InlineName({ value, onSave }) {
   )
 }
 
-export default function TeamEditor({ sid, session = null, scores = {}, mode, teams, players, toast, canAddTeam, started }) {
+export default function TeamEditor({ sid, session = null, scores = {}, mode, teams, players, toast, canAddTeam, started, promotedIds = [], onPromote = null }) {
   const confirm = useConfirm()
+  const { trackSync } = useMotionPref()
   const [name, setName] = useState('')
   const [teamId, setTeamId] = useState('')
+  const promotedSet = new Set(promotedIds)
 
   const count = (t) => players.filter((p) => p.teamId === t.id).length
   const waiting = players.filter((p) => !p.teamId)
   const run = async (fn, msg) => {
     try {
-      const res = await fn()
-      const suffix = res?.promoted?.length
-        ? ` · Auto-promoted ${res.promoted.map((t) => t.name).join(', ')} to Grand Final`
-        : ''
-      toast(`${msg}${suffix}`)
+      const res = await trackSync(fn())
+      const parts = [msg]
+      if (res?.promoted?.length) {
+        parts.push(`Auto-promoted ${res.promoted.map((t) => t.name).join(', ')} to Grand Final`)
+        onPromote?.(res.promoted.map((t) => t.id))
+      }
+      if (res?.regenerated?.label) {
+        parts.push(`Upcoming tables updated (${res.regenerated.label})`)
+      }
+      toast(parts.join(' · '))
     } catch {
       toast('Something went wrong. Try again.')
     }
@@ -209,8 +219,22 @@ export default function TeamEditor({ sid, session = null, scores = {}, mode, tea
         {teams.map((t) => {
           const c = resolveTeamColor(t)
           const roster = players.filter((p) => p.teamId === t.id)
+          const isPromoted = promotedSet.has(t.id)
           return (
-            <section key={t.id} className="relative overflow-hidden rounded-2xl border border-white/20 bg-uno-black p-4 pl-5 shadow-[3px_3px_0_0_rgba(255,255,255,0.1)]">
+            <motion.section
+              key={t.id}
+              animate={
+                isPromoted
+                  ? { scale: [1, 1.025, 0.995, 1.015, 1] }
+                  : { scale: 1 }
+              }
+              transition={{ duration: 0.7, ease: EDITORIAL_EASE }}
+              className={`relative overflow-hidden rounded-2xl border bg-uno-black p-4 pl-5 ${
+                isPromoted
+                  ? 'border-2 border-uno-yellow shadow-[4px_4px_0_0_#FFDE00]'
+                  : 'border-white/20 shadow-[3px_3px_0_0_rgba(255,255,255,0.1)]'
+              }`}
+            >
               <span aria-hidden="true" className={`absolute bottom-2 left-0 top-2 w-1.5 rounded-r-full ${c.bar}`} />
 
               <div className="mb-2.5 flex items-start justify-between gap-2 border-b border-dashed border-white/15 pb-2.5">
@@ -252,7 +276,7 @@ export default function TeamEditor({ sid, session = null, scores = {}, mode, tea
               </ul>
 
               <TeamAdd team={t} full={roster.length >= 4} onAdd={addTo} />
-            </section>
+            </motion.section>
           )
         })}
       </div>

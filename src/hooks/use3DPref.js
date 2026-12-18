@@ -3,6 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 const KEY = 'uno-3d'
 
 function getReducedMotion() {
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('uno-reduce-motion') === 'on') {
+      return true
+    }
+  } catch { /* ignore */ }
   if (typeof window === 'undefined' || !window.matchMedia) return false
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
@@ -44,11 +49,14 @@ export default function use3DPref() {
   })
 
   useEffect(() => {
-    if (!window.matchMedia) return
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = (e) => setReduced(e.matches)
-    mq.addEventListener?.('change', onChange)
-    return () => mq.removeEventListener?.('change', onChange)
+    const syncReduced = () => setReduced(getReducedMotion())
+    const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+    mq?.addEventListener?.('change', syncReduced)
+    window.addEventListener('uno-motion-pref-change', syncReduced)
+    return () => {
+      mq?.removeEventListener?.('change', syncReduced)
+      window.removeEventListener('uno-motion-pref-change', syncReduced)
+    }
   }, [])
 
   const toggle = useCallback(() => {

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { INVALID_SHAKE } from '../lib/motion'
 import { playCounts, suggestParticipants } from '../logic/participants'
 import { resolveResult } from '../logic/scoring'
 import Button from './Button'
@@ -17,16 +19,32 @@ export default function TableCard({
   players = [],
   history = [],
   perTeam = 2,
+  squads = null,
 }) {
   const [winner, setWinner] = useState(saved?.cards?.[saved.winnerId] === 0 ? saved.winnerId : '')
   const [cards, setCards] = useState(() => Object.fromEntries(teams.map((t) => [t.id, saved?.cards?.[t.id] ?? ''])))
   const [err, setErr] = useState('')
+  const [shakeCount, setShakeCount] = useState(0)
   const [busy, setBusy] = useState(false)
   const counts = playCounts(history)
-  const [part, setPart] = useState(() => ({
-    ...suggestParticipants(players, teams.map((t) => t.id), history, perTeam),
-    ...(saved?.participants ?? {}),
-  }))
+  const [part, setPart] = useState(() => {
+    const validSquads = squads
+      ? Object.fromEntries(
+          teams
+            .filter((t) => Array.isArray(squads[t.id]) && squads[t.id].length > 0)
+            .map((t) => [
+              t.id,
+              squads[t.id].filter((pid) => players.some((p) => p.id === pid && p.teamId === t.id)),
+            ])
+            .filter(([, ids]) => ids.length > 0),
+        )
+      : {}
+    return {
+      ...suggestParticipants(players, teams.map((t) => t.id), history, perTeam),
+      ...validSquads,
+      ...(saved?.participants ?? {}),
+    }
+  })
 
   const togglePlayer = (tid, pid) =>
     setPart((p) => ({
@@ -48,9 +66,17 @@ export default function TableCard({
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
-    if (!res.ok) return setErr(res.error)
+    if (!res.ok) {
+      setErr(res.error)
+      setShakeCount((n) => n + 1)
+      return
+    }
     const none = teams.find((t) => players.some((p) => p.teamId === t.id) && !part[t.id]?.length)
-    if (none) return setErr(`Select who played for ${none.name}.`)
+    if (none) {
+      setErr(`Select who played for ${none.name}.`)
+      setShakeCount((n) => n + 1)
+      return
+    }
     setErr('')
     setBusy(true)
     try {
@@ -61,7 +87,9 @@ export default function TableCard({
   }
 
   return (
-    <form
+    <motion.form
+      key={`table-card-shake-${shakeCount}`}
+      animate={shakeCount > 0 ? INVALID_SHAKE : undefined}
       onSubmit={submit}
       className={`flex flex-col overflow-hidden rounded-2xl bg-uno-card ${
         saved ? 'uno-panel-green' : 'uno-panel'
@@ -245,6 +273,6 @@ export default function TableCard({
           )}
         </div>
       </div>
-    </form>
+    </motion.form>
   )
 }

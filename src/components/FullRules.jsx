@@ -1,4 +1,6 @@
 const FORMAT = [
+  ['3 teams (4+ each)', 'Split-Squad Rotation', '3 tables of 2 teams (everyone plays every round)'],
+  ['3 teams (< 4 each)', '1v1 + Cheering Squad', '1 table 1v1 per round (A vs B, B vs C, C vs A) + 1 Cheering Squad'],
   ['15 players', '5 teams of 3', '2 tables (3 teams + 2 teams)'],
   ['16–17 players', '4 teams of 3 + 1–2 teams of 4', '2 tables'],
   ['18 players', '6 teams of 3', '3 tables of 2 teams'],

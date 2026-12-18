@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Link, useNavigate } from 'react-router-dom'
 import { signOut } from 'firebase/auth'
 import AdminLogin from './admin/AdminLogin'
@@ -9,13 +10,14 @@ import RoundGuide from './admin/RoundGuide'
 import SessionPicker from './admin/SessionPicker'
 import TeamEditor from './admin/TeamEditor'
 import Tracking from './admin/Tracking'
-import { ROUND_SECONDS, advance, createSession, endRound, finish, goBack, resetAll, saveScore, seatTeam, setPlayersPerTeam, setRounds, setSeating, startTimer, undoScore } from './admin/actions'
+import { ROUND_SECONDS, advance, broadcastTransitionEvent, createSession, endRound, finish, goBack, regenerateRoundTables, replayTransitionEvent, resetAll, saveScore, seatTeam, setPlayersPerTeam, setRounds, setSeating, setThreeTeamMode, startTimer, undoScore } from './admin/actions'
 import { Alert, Section, Stepper } from './admin/ui'
 import Backdrop from './components/Backdrop'
 import Button from './components/Button'
 import DateTimePicker from './components/DateTimePicker'
 import Footer from './components/Footer'
-import { LogOutIcon, PlusIcon, TvIcon, UnoMark, UsersIcon } from './components/Icons'
+import { CheeringSquadCard, FormatBadge, FormatInfoButton, InfoModalButton } from './components/FormatBanner'
+import { CrownIcon, LogOutIcon, PlusIcon, ShuffleIcon, TvIcon, UnoMark, UsersIcon } from './components/Icons'
 import Modal from './components/Modal'
 import RoundEndedModal from './components/RoundEndedModal'
 import RulesButton from './components/RulesButton'
@@ -25,6 +27,13 @@ import TableCard from './components/TableCard'
 import TimerBar from './components/TimerBar'
 import Toast from './components/Toast'
 import TournamentBracket from './components/TournamentBracket'
+import ChampionCeremony from './components/motion/ChampionCeremony'
+import { CardCutOverlay, CardFlipLoader } from './components/motion/Loaders'
+import { SyncStatusPill } from './components/motion/TactilePrimitives'
+import { useMotionPref } from './components/motion/motionContext'
+import OrganiserRibbonHost from './components/transitions/OrganiserRibbonHost'
+import ProjectorStingerHost from './components/transitions/ProjectorStingerHost'
+import TransitionPreviewDrawer from './components/transitions/TransitionPreviewDrawer'
 import { resolveTeamColor } from './components/teamColors'
 import { TOURNAMENT_CONFIG } from './config/tournament'
 import { useApp, useConfirm } from './context'
@@ -33,12 +42,16 @@ import { defaultSessionDateTime } from './fmtDate'
 import useCountdownTo from './hooks/useCountdownTo'
 import useOnline from './hooks/useOnline'
 import useScores from './hooks/useScores'
+import useTransitionQueue from './hooks/useTransitionQueue'
+import { cardSnap, getTabDirection, volunteerSheetVariants } from './lib/motion'
+import { TRANSITION_TYPES, buildPreviewEvent } from './lib/transitionEvents'
 import { DEFAULT_ROUNDS, MAX_ROUNDS, nextAfterLeague } from './logic/flow'
 import { prereqs, previousStatus, ready } from './logic/guard'
 import { pickSeat } from './logic/late'
-import { MODES } from './logic/modes'
+import { MODES, THREE_TEAM_MODES } from './logic/modes'
 import { DEFAULT_PER_TEAM } from './logic/participants'
-import { finalistNote, finalistPlan, nextInLine } from './logic/ranking'
+import { finalOrder, finalistNote, finalistPlan, nextInLine } from './logic/ranking'
+import { detectMatchmakingFormat } from './logic/tables'
 import { setRole } from './role'
 
 const ACTIONS = [
@@ -70,7 +83,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const KEY = { round1: '1', round2: '2', round3: '3', playoff: 'playoff', final: 'final' }
 
 function NewSession({ toast, onDone }) {
-  const [f, setF] = useState(() => ({ name: '', date: defaultSessionDateTime(), teamCount: 5, mode: 'choose' }))
+  const [f, setF] = useState(() => ({ name: '', date: defaultSessionDateTime(), teamCount: 5, mode: 'choose', threeTeamMode: 'auto' }))
   const [busy, setBusy] = useState(false)
   const input = 'mt-1.5 h-10 w-full rounded-xl border border-white/25 bg-uno-black px-3 text-sm font-semibold text-white focus:border-uno-yellow focus:outline-none'
   const submit = async (e) => {
@@ -110,6 +123,30 @@ function NewSession({ toast, onDone }) {
         </span>
         <Select label="Team mode" value={f.mode} onChange={(mode) => setF({ ...f, mode })} options={MODES} className="w-full" />
       </div>
+      {Number(f.teamCount) === 3 && (
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
+              3-Team Matchmaking Format
+            </span>
+            <FormatInfoButton
+              initialFormat={f.threeTeamMode === 'auto' ? 'round-robin-bye' : f.threeTeamMode}
+              label="What's this?"
+              inline
+            />
+          </div>
+          <Select
+            label="3-team matchmaking format"
+            value={f.threeTeamMode}
+            onChange={(threeTeamMode) => setF({ ...f, threeTeamMode })}
+            options={THREE_TEAM_MODES}
+            className="w-full"
+          />
+          <p className="mt-1 text-[11px] text-ink-subtle">
+            Smart Auto picks Split-Squad (4+ players/team) or 1v1 + Cheering Squad (under 4 players/team).
+          </p>
+        </div>
+      )}
       <Button type="submit" variant="yellow" size="lg" disabled={busy} className="mt-2 w-full">
         {busy ? 'Creating…' : 'Create Session →'}
       </Button>
@@ -119,22 +156,57 @@ function NewSession({ toast, onDone }) {
 
 export default function Admin() {
   const { user, isAdmin, loading, session, teams, players } = useApp()
+  const { syncStatus, trackSync, reduced, userOverride, osReduced, toggleReducedMotion } = useMotionPref()
   const confirm = useConfirm()
   const navigate = useNavigate()
   const online = useOnline()
   const [toast, setToast] = useState('')
   const [newOpen, setNewOpen] = useState(false)
-  const [tab, setTab] = useState('run')
+  const [tabState, setTabState] = useState({ id: 'run', dir: 1 })
   const [busy, setBusy] = useState(false)
+  const [promotedIds, setPromotedIds] = useState([])
+  const [ceremonyOpen, setCeremonyOpen] = useState(false)
+  const [regenNonce, setRegenNonce] = useState(0)
   const scores = useScores(isAdmin ? session?.id : null)
   const left = useCountdownTo(session?.roundEndsAt)
   const sid = session?.id
   const rounds = session?.rounds ?? DEFAULT_ROUNDS
 
+  // Non-blocking Compact Kinetic Ribbon synced to live Firestore transitions
+  const organiserRibbon = useTransitionQueue({
+    sessionId: sid ?? null,
+    incomingEvent: session?.activeTransitionEvent ?? null,
+    mode: 'organiser',
+    reduced,
+  })
+
+  // Isolated local Projector Full-Stage preview queue for Settings -> "Preview Broadcast Alerts"
+  const projectorPreview = useTransitionQueue({
+    sessionId: null,
+    incomingEvent: null,
+    mode: 'projector',
+    reduced,
+  })
+
+  const tab = tabState.id
+  const TAB_ORDER = ['run', 'teams', 'standings', 'settings']
+  const setTab = (nextId) => {
+    setTabState((prev) => ({
+      id: nextId,
+      dir: getTabDirection(TAB_ORDER, prev.id, nextId),
+    }))
+  }
+
+  useEffect(() => {
+    if (!promotedIds.length) return undefined
+    const t = window.setTimeout(() => setPromotedIds([]), 6500)
+    return () => window.clearTimeout(t)
+  }, [promotedIds])
+
   if (loading) {
     return (
-      <div className="flex min-h-svh items-center justify-center bg-uno-black text-sm font-semibold text-ink-muted">
-        Loading Organiser Dashboard…
+      <div className="flex min-h-svh items-center justify-center bg-uno-black">
+        <CardFlipLoader caption="LOADING DASHBOARD…" subcaption="Connecting Organiser Control" />
       </div>
     )
   }
@@ -159,16 +231,27 @@ export default function Admin() {
   const status = session?.status
   const round = KEY[status]
   const tables = (round && session.seating?.[round]) ?? []
+  const roundMeta = (round && session.roundMeta?.[round]) ?? null
   const byId = Object.fromEntries(teams.map((t) => [t.id, t]))
-  const seated = new Set(tables.flatMap((t) => t.teams))
-  const late = round && round !== 'final' && round !== 'playoff' ? teams.filter((t) => t.members.length && !seated.has(t.id)) : []
+  const seated = new Set(tables.flatMap((t) => t?.teams ?? []))
+  const byeIdSet = new Set(roundMeta?.byeTeamIds ?? [])
+  const byeTeams = (roundMeta?.byeTeamIds ?? []).map((id) => byId[id]).filter((tm) => tm?.members?.length)
+  const late = round && round !== 'final' && round !== 'playoff'
+    ? teams.filter((t) => t.members.length && !seated.has(t.id) && !byeIdSet.has(t.id))
+    : []
   const empty = teams.filter((t) => !t.members.length)
   const inPlay = round && round !== 'final'
   const dropped = round ? empty.filter((t) => seated.has(t.id)) : []
   const scoredAt = tables.map((_, j) => scores[`${round}_${j}`])
   const lonely = inPlay ? tables.map((t, i) => ({ i, t })).filter(({ t }) => t.teams.length === 1 && !dropped.some((d) => d.id === t.teams[0])) : []
   const perTeam = session?.format?.playersPerTeam ?? DEFAULT_PER_TEAM
+  const threeTeamMode = session?.format?.threeTeamMode ?? 'auto'
+  const detectedFormat = detectMatchmakingFormat({ teams, players, preferredMode: threeTeamMode })
+  const activeFormatBadge = roundMeta?.label
+    ? { format: roundMeta.format, label: roundMeta.label, reason: roundMeta.reason }
+    : { format: detectedFormat.format, label: detectedFormat.label, reason: detectedFormat.reason }
   const unscored = tables.filter((t, i) => t.teams.length && !scores[`${round}_${i}`]).length
+  const hasRoundScores = Boolean(round && Object.keys(scores).some((k) => k.startsWith(`${round}_`)))
   const unassignedCount = players.filter((p) => !p.teamId).length
 
   const plan = finalistPlan(session, teams, scores)
@@ -198,7 +281,9 @@ export default function Admin() {
     if (!(await confirm(`All player phones and projector displays will update.${warn}`, { title: `${a.label}?`, confirmLabel: a.label }))) return
     setBusy(true)
     try {
-      const w = next === 'done' ? await finish(session, teams, players, scores) : await advance(session, teams, next, scores)
+      const w = next === 'done'
+        ? await trackSync(finish(session, teams, players, scores))
+        : await trackSync(advance(session, teams, next, scores, { players }))
       setToast(w || `${a.label} complete`)
     } catch {
       setToast('Something went wrong. Try again.')
@@ -213,7 +298,7 @@ export default function Admin() {
     if (!prev) return
     if (!(await confirm('Everyone will return to the previous step. Saved scores remain safe.', { title: 'Go back one step?', confirmLabel: 'Go Back' }))) return
     setBusy(true)
-    goBack(sid, prev)
+    trackSync(goBack(sid, prev))
       .then(() => setToast('Returned one step'))
       .catch(() => setToast('Could not go back'))
       .finally(() => setBusy(false))
@@ -221,13 +306,13 @@ export default function Admin() {
 
   const undo = (i) => async () => {
     if (!(await confirm('Points from this table will be reverted so you can re-enter them.', { title: `Undo Table ${i + 1} score?`, confirmLabel: 'Undo Score', danger: true }))) return
-    return undoScore(sid, `${round}_${i}`, scores[`${round}_${i}`]).then(() => setToast(`Table ${i + 1} score removed`)).catch(() => setToast('Could not undo score'))
+    return trackSync(undoScore(sid, `${round}_${i}`, scores[`${round}_${i}`])).then(() => setToast(`Table ${i + 1} score removed`)).catch(() => setToast('Could not undo score'))
   }
 
   const startT = () => {
     if (busy) return
     setBusy(true)
-    startTimer(sid)
+    trackSync(startTimer(sid))
       .then(() => setToast('15-minute timer started'))
       .catch(() => setToast('Could not start timer'))
       .finally(() => setBusy(false))
@@ -236,7 +321,7 @@ export default function Admin() {
     if (busy) return
     if (!(await confirm('Restarts the 15-minute countdown for every player and projector.', { title: 'Restart timer?', confirmLabel: 'Restart' }))) return
     setBusy(true)
-    startTimer(sid)
+    trackSync(startTimer(sid))
       .then(() => setToast('Timer restarted'))
       .catch(() => setToast('Could not restart timer'))
       .finally(() => setBusy(false))
@@ -245,7 +330,7 @@ export default function Admin() {
     if (busy) return
     if (!(await confirm('Ends the clock now so tables can count remaining cards.', { title: 'End round early?', confirmLabel: 'End Round' }))) return
     setBusy(true)
-    endRound(sid)
+    trackSync(endRound(sid, { round }))
       .then(() => setToast('Round ended — enter table scores'))
       .catch(() => setToast('Could not end round'))
       .finally(() => setBusy(false))
@@ -255,13 +340,42 @@ export default function Admin() {
       title: 'Delete everything?', confirmLabel: 'Delete All', danger: true, confirmText: 'DELETE',
     })
     if (!ok) return
-    try { await resetAll(); setToast('All sessions and standings deleted') } catch { setToast('Could not delete everything') }
+    try { await trackSync(resetAll()); setToast('All sessions and standings deleted') } catch { setToast('Could not delete everything') }
   }
 
   const save = (i) => (entries, winnerId, participants) =>
-    saveScore(sid, `${round}_${i}`, entries, winnerId, scores[`${round}_${i}`], participants)
+    trackSync(saveScore(sid, `${round}_${i}`, entries, winnerId, scores[`${round}_${i}`], participants, {
+      session,
+      teams,
+      scores,
+      tables,
+      round,
+    }))
       .then(() => setToast(`Table ${i + 1} scored`))
-      .catch((e) => setToast(e.message.length < 90 ? e.message : 'Could not save score'))
+      .catch((e) => setToast(e?.message && e.message.length < 90 ? e.message : 'Could not save score'))
+
+  const replayStageAlert = async () => {
+    if (!sid || busy) return
+    const fallbackType =
+      status === 'registration'
+        ? TRANSITION_TYPES.SESSION_OPENED
+        : status === 'closed'
+          ? TRANSITION_TYPES.TEAMS_LOCKED
+          : status === 'playoff'
+            ? TRANSITION_TYPES.TIEBREAKER_TRIGGERED
+            : status === 'final'
+              ? TRANSITION_TYPES.GRAND_FINAL_STARTING
+              : status === 'done'
+                ? TRANSITION_TYPES.FINAL_ENDED_TALLYING
+                : TRANSITION_TYPES.ROUND_STARTING
+    const payload = session?.activeTransitionEvent ?? buildPreviewEvent(fallbackType, { session, teams })
+    try {
+      await trackSync(replayTransitionEvent(sid, payload))
+      setToast('Replayed alert on Projector')
+    } catch {
+      setToast('Could not replay alert')
+    }
+  }
 
   const goRound = async () => {
     if (busy) return
@@ -269,7 +383,7 @@ export default function Admin() {
     setBusy(true)
     try {
       const nextRounds = n + 1 > rounds ? n + 1 : undefined
-      setToast((await advance(session, teams, `round${n + 1}`, scores, { rounds: nextRounds })) || `Round ${n + 1} tables ready`)
+      setToast((await trackSync(advance(session, teams, `round${n + 1}`, scores, { rounds: nextRounds, players }))) || `Round ${n + 1} tables ready`)
     } catch {
       setToast('Something went wrong. Try again.')
     } finally {
@@ -286,10 +400,24 @@ export default function Admin() {
     ))) return
     setBusy(true)
     try {
-      await advance(session, teams, to, scores, { rounds: n })
+      await trackSync(advance(session, teams, to, scores, { rounds: n, players }))
       setToast(to === 'playoff' ? 'Play-Off table ready' : 'Grand Final table ready')
     } catch {
       setToast('Something went wrong. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const regenTables = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const plan = await trackSync(regenerateRoundTables(session, teams, players, scores))
+      setRegenNonce((c) => c + 1)
+      setToast(`Tables regenerated (${plan.label})`)
+    } catch (e) {
+      setToast(e?.message || 'Could not regenerate tables')
     } finally {
       setBusy(false)
     }
@@ -315,6 +443,9 @@ export default function Admin() {
   const tieNotes = ((lastRound && left === 0) || status === 'playoff' || status === 'final') ? finalistNote(session, teams, scores) : null
   const activeTeamCount = teams.filter((t) => t.members.length).length || teams.length
   const stageShort = round ? (round === 'final' ? 'Final' : round === 'playoff' ? 'Play-Off' : `Round ${round}/${rounds}`) : status === 'done' ? 'Finished' : 'Setup'
+
+  const finalRanked = status === 'done' ? finalOrder(teams.filter((t) => t.members?.length)) : []
+  const roundCutKey = round ? `${sid}:${round}:${regenNonce}:${tables.map((t) => (t?.teams ?? []).join(',')).join('|')}` : ''
 
   const WORKSPACE_TABS = [
     { id: 'run', label: 'Run Game' },
@@ -353,11 +484,19 @@ export default function Admin() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setTab(t.id)}
-                      className={`inline-flex h-8 cursor-pointer items-center rounded-full px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] transition lg:px-3.5 ${
-                        active ? 'bg-white text-uno-black' : 'text-ink-muted hover:text-white'
+                      className={`relative inline-flex h-8 cursor-pointer items-center rounded-full px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] transition-colors lg:px-3.5 ${
+                        active ? 'text-uno-black' : 'text-ink-muted hover:text-white'
                       }`}
                     >
-                      {t.label}
+                      {active && (
+                        <motion.span
+                          layoutId="admin-nav-pill"
+                          transition={cardSnap}
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-full bg-white"
+                        />
+                      )}
+                      <span className="relative z-10">{t.label}</span>
                     </button>
                   )
                 })}
@@ -366,12 +505,13 @@ export default function Admin() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <SyncStatusPill status={syncStatus} className="hidden xl:inline-flex" />
             <Link
               to="/display"
               target="_blank"
               rel="noreferrer"
               title="Open Projector Mode"
-              className="hidden min-h-9 items-center gap-1.5 rounded-full border border-white/30 bg-uno-elevated px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-white shadow-[2px_2px_0_0_rgba(255,255,255,0.2)] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:border-white sm:inline-flex"
+              className="hidden min-h-9 items-center gap-1.5 rounded-full border border-white/30 bg-uno-elevated px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-white shadow-[2px_2px_0_0_rgba(255,255,255,0.2)] transition hover:-translate-y-[2px] hover:border-white active:translate-y-[1px] sm:inline-flex"
             >
               <TvIcon className="size-3.5 text-uno-blue" />
               <span className="hidden lg:inline">Projector</span>
@@ -447,6 +587,16 @@ export default function Admin() {
                       </span>
                     </>
                   )}
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <button
+                    type="button"
+                    onClick={replayStageAlert}
+                    title="Re-fire the current stage Broadcast Stinger on Projector Mode"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/25 bg-uno-card px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-white/85 transition hover:border-uno-yellow hover:text-uno-yellow"
+                  >
+                    <TvIcon className="size-3 text-uno-blue" />
+                    Replay on Projector
+                  </button>
                 </div>
               </div>
 
@@ -457,23 +607,43 @@ export default function Admin() {
 
               {/* Mobile Segmented Tabs */}
               <div role="tablist" aria-label="Organiser sections" className="grid grid-cols-4 gap-1 rounded-full border-2 border-white/25 bg-uno-card p-1 md:hidden">
-                {WORKSPACE_TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id)}
-                    className={`min-h-8 cursor-pointer rounded-full px-1.5 font-mono text-[10px] font-bold uppercase tracking-wider transition ${
-                      tab === t.id ? 'bg-white text-uno-black' : 'text-ink-muted hover:text-white'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+                {WORKSPACE_TABS.map((t) => {
+                  const active = tab === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setTab(t.id)}
+                      className={`relative min-h-8 cursor-pointer rounded-full px-1.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                        active ? 'text-uno-black' : 'text-ink-muted hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="admin-mobile-tab"
+                          transition={cardSnap}
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-full bg-white"
+                        />
+                      )}
+                      <span className="relative z-10">{t.label}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
+            <AnimatePresence mode="wait" custom={tabState.dir}>
+              <motion.div
+                key={tab}
+                custom={tabState.dir}
+                variants={volunteerSheetVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+              >
             {/* TAB 1: RUN GAME — Single-Focus Guided Flow */}
             {tab === 'run' && (
               <div className="flex flex-col gap-5">
@@ -491,14 +661,20 @@ export default function Admin() {
                         <p className="mt-1 text-sm text-ink-muted">{hint}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
+                        {finalRanked.length > 0 && (
+                          <Button variant="primary" size="md" onClick={() => setCeremonyOpen(true)}>
+                            <CrownIcon className="size-4" />
+                            Launch Ceremony
+                          </Button>
+                        )}
                         <Link
-                          to="/display"
+                          to="/display?ceremony=1"
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full border-2 border-white bg-white px-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-uno-black shadow-[3px_3px_0_0_#FFDE00] transition hover:-translate-x-[1px] hover:-translate-y-[1px]"
+                          className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full border-2 border-white bg-white px-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-uno-black shadow-[3px_3px_0_0_#FFDE00] transition hover:-translate-y-[2px] active:translate-y-[1px]"
                         >
                           <TvIcon className="size-4" />
-                          Show Champion ↗
+                          Show Champion on Projector ↗
                         </Link>
                         <Button variant="yellow" size="md" onClick={() => setNewOpen(true)}>
                           + Start Next Session
@@ -609,39 +785,58 @@ export default function Admin() {
                 {/* 4. Focused Stage Workspace (ONE clear task below the command bar) */}
                 {round ? (
                   <>
-                    <Section
-                      id="round"
-                      title={round === 'final' ? 'Grand Final Score Sheet' : round === 'playoff' ? 'Tie-Break Play-Off Score Sheet' : `Round ${round} Table Scores`}
-                      hint="Pick who went out first (if anyone), enter remaining cards, then save."
-                      action={
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted">Players/team</span>
-                          <Select
-                            label="Players per team"
-                            value={perTeam}
-                            className="w-20"
-                            onChange={(v) => setPlayersPerTeam(sid, v).catch(() => setToast('Could not update players per team'))}
-                            options={[1, 2, 3, 4].map((v) => ({ value: v, label: String(v) }))}
-                          />
+                    {byeTeams.length > 0 && <CheeringSquadCard teams={byeTeams} />}
+                    <div className="relative overflow-hidden rounded-2xl">
+                      <CardCutOverlay
+                        triggerKey={roundCutKey}
+                        label={round === 'final' ? 'GRAND FINAL TABLES' : `SHUFFLING ROUND ${round}`}
+                      />
+                      <Section
+                        id="round"
+                        title={round === 'final' ? 'Grand Final Score Sheet' : round === 'playoff' ? 'Tie-Break Play-Off Score Sheet' : `Round ${round} Table Scores`}
+                        hint={roundMeta?.reason || 'Pick who went out first (if anyone), enter remaining cards, then save.'}
+                        action={
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isLeagueRound && activeFormatBadge?.label && (
+                              <FormatBadge format={activeFormatBadge.format} label={activeFormatBadge.label} />
+                            )}
+                            {isLeagueRound && timerPending && !hasRoundScores && (
+                              <Button variant="secondary" size="sm" disabled={busy} onClick={regenTables}>
+                                <ShuffleIcon className="size-3.5" />
+                                Regenerate Tables
+                              </Button>
+                            )}
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted">Players/team</span>
+                              <Select
+                                label="Players per team"
+                                value={perTeam}
+                                className="w-20"
+                                onChange={(v) => trackSync(setPlayersPerTeam(sid, v)).catch(() => setToast('Could not update players per team'))}
+                                options={[1, 2, 3, 4].map((v) => ({ value: v, label: String(v) }))}
+                              />
+                            </div>
+                          </div>
+                        }
+                      >
+                        <div className="grid gap-4 md:grid-cols-2">
+                          {tables.map((t, i) => (!t.teams.length ? null : (
+                            <TableCard
+                              key={`${round}_${i}_${perTeam}_${t.teams.join(',')}_${JSON.stringify(t.squads ?? null)}_${scores[`${round}_${i}`] ? 1 : 0}`}
+                              players={players}
+                              perTeam={perTeam}
+                              squads={t.squads}
+                              history={Object.entries(scores).filter(([k]) => k !== `${round}_${i}`).map(([, v]) => v.participants).filter(Boolean)}
+                              index={i}
+                              teams={t.teams.map((id) => byId[id]).filter(Boolean)}
+                              saved={scores[`${round}_${i}`]}
+                              onSave={save(i)}
+                              onUndo={undo(i)}
+                            />
+                          )))}
                         </div>
-                      }
-                    >
-                      <div className="grid gap-4 md:grid-cols-2">
-                        {tables.map((t, i) => (!t.teams.length ? null : (
-                          <TableCard
-                            key={`${round}_${i}_${perTeam}_${t.teams.join(',')}_${scores[`${round}_${i}`] ? 1 : 0}`}
-                            players={players}
-                            perTeam={perTeam}
-                            history={Object.entries(scores).filter(([k]) => k !== `${round}_${i}`).map(([, v]) => v.participants).filter(Boolean)}
-                            index={i}
-                            teams={t.teams.map((id) => byId[id]).filter(Boolean)}
-                            saved={scores[`${round}_${i}`]}
-                            onSave={save(i)}
-                            onUndo={undo(i)}
-                          />
-                        )))}
-                      </div>
-                    </Section>
+                      </Section>
+                    </div>
                     <RoundGuide key={status} phase={phase} title={guideTitle} />
                   </>
                 ) : status === 'done' ? (
@@ -698,6 +893,38 @@ export default function Admin() {
                       </section>
                     </div>
 
+                    {/* Active Matchmaking Format Preview + 3-Team Override */}
+                    <section className="uno-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 sm:px-5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="uno-stamp">MATCHMAKING FORMAT</span>
+                          <FormatBadge format={detectedFormat.format} label={detectedFormat.label} />
+                          <FormatInfoButton
+                            initialFormat={detectedFormat.format}
+                            label="How formats work"
+                          />
+                        </div>
+                        <p className="mt-1.5 text-xs text-ink-muted sm:text-sm">
+                          {detectedFormat.fallbackNote || detectedFormat.reason}
+                        </p>
+                      </div>
+                      {(detectedFormat.isThreeTeam || teams.length === 3) && (
+                        <div className="w-full sm:w-64">
+                          <Select
+                            label="3-team matchmaking format"
+                            value={threeTeamMode}
+                            onChange={(m) =>
+                              setThreeTeamMode(sid, m)
+                                .then(() => setToast('3-team matchmaking format updated'))
+                                .catch(() => setToast('Could not update format'))
+                            }
+                            options={THREE_TEAM_MODES}
+                            className="w-full"
+                          />
+                        </div>
+                      )}
+                    </section>
+
                     {teams.length > 0 && (
                       <Section
                         title="Team Names & Locked UNO Colors"
@@ -739,8 +966,10 @@ export default function Admin() {
                     teams={teams}
                     players={players}
                     toast={setToast}
+                    promotedIds={promotedIds}
+                    onPromote={setPromotedIds}
                     canAddTeam={['upcoming', 'registration', 'closed', 'round1', 'round2', 'round3'].includes(status)}
-                    started={status.startsWith('round')}
+                    started={(status ?? '').startsWith('round')}
                   />
                 ) : (
                   <p className="text-sm text-ink-muted">No teams configured yet.</p>
@@ -751,34 +980,125 @@ export default function Admin() {
             {/* TAB 3: STANDINGS — Table, Bracket & Fair Play */}
             {tab === 'standings' && (
               <div className="flex flex-col gap-6">
-                <StandingsTable session={session} teams={teams} scores={scores} finalMode={status === 'done'} />
+                <StandingsTable session={session} teams={teams} scores={scores} promotedIds={promotedIds} finalMode={status === 'done'} />
                 <TournamentBracket session={session} teams={teams} scores={scores} />
                 <Tracking scores={scores} teams={teams} players={players} />
               </div>
             )}
 
-            {/* TAB 4: SETTINGS — Switch Session, Rounds & Point Overrides */}
+            {/* TAB 4: SETTINGS — Switch Session, Rounds, Motion Accessibility & Point Overrides */}
             {tab === 'settings' && (
               <div className="flex flex-col gap-5">
                 <Section title="Session Settings" hint="Switch active session, edit details, duplicate, or delete.">
                   <SessionPicker active={sid} session={session} teams={teams} toast={setToast} />
                   {preRound && (
                     <div className="mt-4 border-t border-dashed border-white/15 pt-4">
-                      <span className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
-                        League Rounds Before Final
-                      </span>
+                      <div className="mb-1.5 flex items-center gap-2">
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
+                          League Rounds Before Final
+                        </span>
+                        <InfoModalButton title="How many league rounds?" ariaLabel="Explain league rounds">
+                          <p><strong className="text-white">2 rounds</strong> is fastest for small groups.</p>
+                          <p><strong className="text-uno-yellow">3 rounds</strong> is used automatically for <strong className="text-white">1v1 + Cheering Squad</strong> so every team plays 2 equal games before the Final.</p>
+                        </InfoModalButton>
+                      </div>
                       <div className="flex flex-wrap items-center gap-3">
                         <Select
                           label="Rounds"
                           value={rounds}
                           className="w-32"
-                          onChange={(v) => setRounds(sid, v).then(() => setToast(`Set to ${v} league rounds + final`)).catch(() => setToast('Could not update rounds'))}
+                          onChange={(v) => trackSync(setRounds(sid, v)).then(() => setToast(`Set to ${v} league rounds + final`)).catch(() => setToast('Could not update rounds'))}
                           options={[{ value: 2, label: '2 rounds' }, { value: 3, label: '3 rounds' }]}
                         />
-                        <p className="text-xs text-ink-muted">Use 2 rounds for 9 or fewer players.</p>
+                        <p className="text-xs text-ink-muted">Use 2 rounds for 9 or fewer players (1v1 + Cheering Squad automatically uses 3 rounds).</p>
                       </div>
                     </div>
                   )}
+                  <div className="mt-4 border-t border-dashed border-white/15 pt-4">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
+                        3-Team Matchmaking Format
+                      </span>
+                      <FormatBadge format={detectedFormat.format} label={detectedFormat.label} />
+                      <FormatInfoButton initialFormat={detectedFormat.format} label="Explain formats" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Select
+                        label="3-team matchmaking format"
+                        value={threeTeamMode}
+                        className="w-64"
+                        onChange={(m) =>
+                          trackSync(setThreeTeamMode(sid, m))
+                            .then(() => setToast('3-team matchmaking format updated'))
+                            .catch(() => setToast('Could not update format'))
+                        }
+                        options={THREE_TEAM_MODES}
+                      />
+                      <p className="text-xs text-ink-muted">{detectedFormat.reason}</p>
+                    </div>
+                  </div>
+                </Section>
+
+                <Section
+                  title="Motion & Accessibility"
+                  hint="Simplify animations and disable 3D transitions on older Community Centre laptops or for motion sensitivity."
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/18 bg-uno-black px-4 py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-base font-bold text-white">Reduce Motion</p>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        {osReduced
+                          ? 'Your operating system currently requests reduced motion (automatically respected).'
+                          : reduced
+                            ? 'Simplified transitions active across this device.'
+                            : 'Full cardstock choreography, rolling counters, and 4-Act Champion Ceremony enabled.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={reduced}
+                      aria-label="Toggle Reduce Motion"
+                      onClick={() => {
+                        toggleReducedMotion()
+                        setToast(!userOverride ? 'Reduce Motion enabled on this device' : 'Full motion choreography restored')
+                      }}
+                      className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition-colors ${
+                        reduced
+                          ? 'border-uno-yellow bg-uno-yellow'
+                          : 'border-white/30 bg-uno-elevated'
+                      }`}
+                    >
+                      <motion.span
+                        layout
+                        transition={cardSnap}
+                        className={`block size-5 rounded-full ${
+                          reduced ? 'ml-auto bg-uno-black' : 'bg-white'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </Section>
+
+                <Section
+                  title="Preview Broadcast Alerts"
+                  hint="Test every Stage & Round Transition Stinger locally (or send to a live Projector) without running a dummy tournament."
+                  collapsible
+                >
+                  <TransitionPreviewDrawer
+                    session={session}
+                    teams={teams}
+                    onPreviewProjector={(ev) => projectorPreview.enqueueLocal(ev)}
+                    onPreviewRibbon={(ev) => organiserRibbon.enqueueLocal(ev)}
+                    onBroadcastLive={
+                      sid
+                        ? (ev) =>
+                            trackSync(broadcastTransitionEvent(sid, ev))
+                              .then(() => setToast(`Sent "${ev.title}" to Projector`))
+                              .catch(() => setToast('Could not broadcast alert'))
+                        : null
+                    }
+                  />
                 </Section>
 
                 {!['upcoming', 'registration'].includes(status) && (
@@ -799,6 +1119,8 @@ export default function Admin() {
                 )}
               </div>
             )}
+              </motion.div>
+            </AnimatePresence>
           </>
         )}
       </main>
@@ -811,6 +1133,27 @@ export default function Admin() {
         </Modal>
       )}
       {session && round && <RoundEndedModal session={session} left={left} admin nextLabel={main?.label ?? action?.label} />}
+      <ChampionCeremony
+        open={ceremonyOpen && finalRanked.length > 0}
+        session={session}
+        rankedTeams={finalRanked}
+        scores={scores}
+        onClose={() => setCeremonyOpen(false)}
+      />
+      <OrganiserRibbonHost
+        event={organiserRibbon.current}
+        durationMs={organiserRibbon.durationMs}
+        queueLength={organiserRibbon.queueLength}
+        onSkip={organiserRibbon.dismissCurrent}
+      />
+      <ProjectorStingerHost
+        event={projectorPreview.current}
+        durationMs={projectorPreview.durationMs}
+        queueLength={projectorPreview.queueLength}
+        reduced={reduced}
+        sfxEnabled={false}
+        onSkip={projectorPreview.dismissCurrent}
+      />
       <Toast message={toast} onClose={() => setToast('')} />
     </div>
   )

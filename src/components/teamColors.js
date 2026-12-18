@@ -9,7 +9,7 @@ export const TEAM_COLORS = [
     token: 'red',
     name: 'Red',
     letter: 'R',
-    hex: '#ED1C24',
+    hex: '#D93025',
     bg: 'bg-uno-red',
     text: 'text-white',
     bar: 'bg-uno-red',
@@ -21,7 +21,7 @@ export const TEAM_COLORS = [
     token: 'yellow',
     name: 'Yellow',
     letter: 'Y',
-    hex: '#FFDE00',
+    hex: '#F5C400',
     bg: 'bg-uno-yellow',
     text: 'text-[#111111]',
     bar: 'bg-uno-yellow',
@@ -33,7 +33,7 @@ export const TEAM_COLORS = [
     token: 'green',
     name: 'Green',
     letter: 'G',
-    hex: '#00A651',
+    hex: '#15803D',
     bg: 'bg-uno-green',
     text: 'text-white',
     bar: 'bg-uno-green',
@@ -45,7 +45,7 @@ export const TEAM_COLORS = [
     token: 'blue',
     name: 'Blue',
     letter: 'B',
-    hex: '#0072BC',
+    hex: '#1D4ED8',
     bg: 'bg-uno-blue',
     text: 'text-white',
     bar: 'bg-uno-blue',
@@ -122,7 +122,9 @@ export const teamColor = (i = 0) => {
     if (byToken) return byToken
   }
   if (i && typeof i === 'object') return resolveTeamColor(i)
-  return TEAM_COLORS[Math.abs(Number(i) || 0) % TEAM_COLORS.length]
+  const num = Number(i)
+  const safeIdx = Number.isFinite(num) ? Math.floor(Math.abs(num)) : 0
+  return TEAM_COLORS[safeIdx % TEAM_COLORS.length]
 }
 
 export const teamColorByToken = (token) =>

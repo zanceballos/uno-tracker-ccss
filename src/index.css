@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bricolage+Grotesque:wght@700;800&family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -13,19 +13,23 @@
   --color-ink-muted: #A3A3AE;
   --color-ink-subtle: #737380;
 
-  /* Authentic Iconic UNO Colors (Maintained) */
-  --color-uno-red: #ED1C24;
-  --color-uno-yellow: #FFDE00;
-  --color-uno-green: #00A651;
-  --color-uno-blue: #0072BC;
-  --color-uno-orange: #FF7A00;
-  --color-uno-purple: #7B2CBF;
-  --color-uno-pink: #FF5FA8;
-  --color-uno-teal: #19C3B0;
+  /* Authentic Matte Editorial UNO Colors (Punchy Swiss-Poster Flat Palette, Zero Neon) */
+  --color-uno-red: #D93025;
+  --color-uno-yellow: #F5C400;
+  --color-uno-green: #15803D;
+  --color-uno-blue: #1D4ED8;
+  --color-uno-orange: #EA580C;
+  --color-uno-purple: #7C3AED;
+  --color-uno-pink: #DB2777;
+  --color-uno-teal: #0D9488;
   --color-uno-silver: #B8BFCC;
+  --color-uno-paper: #FAF8F2;
+  --color-uno-ink: #18181B;
 
-  /* Typography Pairing: Crisp Geometric Display + Technical Monospace + Clean UI Sans */
-  --font-display: "Space Grotesk", system-ui, sans-serif;
+  /* Typography Pairing: Bold Geometric Display + Heavy Card Numeral Grotesque + Technical Mono + Clean UI Sans */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-card: "Archivo Black", "Bricolage Grotesque", system-ui, sans-serif;
+  --font-editorial: "Archivo Black", "Bricolage Grotesque", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
@@ -55,7 +59,12 @@
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.03em;
+  }
+
+  .font-card {
+    font-family: var(--font-card);
+    letter-spacing: -0.02em;
   }
 }
 

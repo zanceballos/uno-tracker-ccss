@@ -12,7 +12,9 @@ export default function usePast() {
   const totals = new Map()
   for (const s of past)
     for (const p of s.players ?? []) {
+      if (!p?.name) continue
       const first = String(p.name).trim()
+      if (!first) continue
       const k = first.toLowerCase()
       totals.set(k, { name: first, points: (totals.get(k)?.points ?? 0) + (p.points ?? 0), sessions: (totals.get(k)?.sessions ?? 0) + 1 })
     }

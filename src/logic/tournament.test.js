@@ -12,13 +12,26 @@ import {
   finalistNote,
   finalistPlan,
   findCut,
+  hasUnevenByeGames,
+  lastCardsOf,
   nextInLine,
   rankLeague,
   reconcileFinalSeating,
 } from './ranking.js'
 import { awardPoints, resolveResult } from './scoring.js'
-import { MAX_3D_SEATS, buildTablePlayers, computeAlternatingSeating } from './seating.js'
-import { assignTables, computeByePriority, tableSizes } from './tables.js'
+import {
+  MAX_3D_SEATS,
+  buildTablePlayers,
+  computeAlternatingSeating,
+  extractNeighborPairs,
+} from './seating.js'
+import {
+  assignTables,
+  computeByePriority,
+  detectMatchmakingFormat,
+  generateRoundPlan,
+  tableSizes,
+} from './tables.js'
 import { defaultTeamName, validateTeamName } from './teamName.js'
 import { autoAssign, teamSizes } from './teams.js'
 
@@ -314,7 +327,7 @@ describe('4. Mid-Game Mutations & Full End-to-End Lifecycle Dry Run', () => {
     const renamedTeam = { ...teams[3], name: renameCheck.name }
     assert.equal(renamedTeam.id, 't4')
     assert.equal(renamedTeam.color, 'blue')
-    assert.equal(resolveTeamColor(renamedTeam).hex, '#0072BC')
+    assert.equal(resolveTeamColor(renamedTeam).hex, '#1D4ED8')
 
     // Verify nextInLine helper independently
     assert.equal(nextInLine(session, afterWithdrawal, scores, new Set(['t1', 't3']))?.id, 't4')
@@ -474,5 +487,246 @@ describe('4. Mid-Game Mutations & Full End-to-End Lifecycle Dry Run', () => {
     assert.equal(exhibits[0].teamName, podium[0].name)
     assert.equal(exhibits[0].colorToken, podium[0].color)
     assert.ok(exhibits[0].totalPoints > 0)
+  })
+})
+
+describe('5. Smart 3-Team Matchmaking Engine, Anti-Repeat Seats, Fair Bye Standings & Dropouts', () => {
+  const makeThreeTeams = (counts) => {
+    const teams = ['t1', 't2', 't3'].map((id, idx) => ({
+      id,
+      number: idx + 1,
+      name: `Team ${idx + 1}`,
+      color: unoColorTokenFor(idx + 1),
+      colorIndex: unoColorIndexFor(idx + 1),
+      points: 0,
+      members: [],
+    }))
+    const players = []
+    teams.forEach((t, ti) => {
+      for (let i = 1; i <= counts[ti]; i++) {
+        const name = `${String.fromCharCode(65 + ti)}${i}`
+        players.push({ id: `${t.id}_p${i}`, name, teamId: t.id })
+        t.members.push(name)
+      }
+    })
+    return { teams, players, teamsById: Object.fromEntries(teams.map((t) => [t.id, t])) }
+  }
+
+  it('auto-detects Split-Squad (>=4/team), Round-Robin + Bye (<4/team), and honors volunteer overrides', () => {
+    const full = makeThreeTeams([4, 4, 4])
+    const small = makeThreeTeams([3, 3, 3])
+    const mixed = makeThreeTeams([4, 4, 3])
+
+    assert.equal(detectMatchmakingFormat({ teams: full.teams, players: full.players }).format, 'split-squad')
+    assert.equal(detectMatchmakingFormat({ teams: small.teams, players: small.players }).format, 'round-robin-bye')
+    assert.equal(detectMatchmakingFormat({ teams: mixed.teams, players: mixed.players }).format, 'round-robin-bye')
+
+    // Volunteer overrides
+    assert.equal(detectMatchmakingFormat({ teams: full.teams, players: full.players, preferredMode: 'round-robin-bye' }).format, 'round-robin-bye')
+    assert.equal(detectMatchmakingFormat({ teams: full.teams, players: full.players, preferredMode: 'three-way' }).format, 'three-way')
+
+    // Split-squad override gracefully falls back with volunteer note if < 4 players/team
+    const fallback = detectMatchmakingFormat({ teams: mixed.teams, players: mixed.players, preferredMode: 'split-squad' })
+    assert.equal(fallback.format, 'round-robin-bye')
+    assert.ok(fallback.fallbackNote)
+  })
+
+  it('Split-Squad generates 3 parallel 2-team tables, zero byes, zero consecutive repeat opposing squads across R1-R3, and valid 3D seating', () => {
+    const { teams, players, teamsById } = makeThreeTeams([4, 4, 4])
+    const seatingHistory = {}
+    const roundMetaHistory = {}
+    const playerOppSquadsByRound = Object.fromEntries(players.map((p) => [p.id, []]))
+
+    for (let r = 1; r <= 3; r++) {
+      const plan = generateRoundPlan({
+        roundNumber: r,
+        teams,
+        players,
+        seatingHistory,
+        roundMetaHistory,
+        preferredMode: 'auto',
+        rng: makeRng(r * 17),
+      })
+      assert.equal(plan.format, 'split-squad')
+      assert.equal(plan.tables.length, 3)
+      assert.deepEqual(plan.byeTeamIds, [])
+      assert.deepEqual(
+        plan.tables.map((t) => t.teams),
+        [['t1', 't2'], ['t2', 't3'], ['t3', 't1']],
+      )
+
+      const seenPlayersThisRound = new Set()
+      for (const tbl of plan.tables) {
+        const tp = buildTablePlayers(tbl, teamsById, players)
+        assert.equal(tp.length, 4, `Each Split-Squad table must have 4 players (2 per team)`)
+        const layout = computeAlternatingSeating(tp, { preferredSeatOrder: tbl.seatOrder })
+        assert.equal(layout.count, 4)
+        assert.equal(layout.conflictCount, 0)
+        assert.equal(layout.isStrictlyAlternating, true)
+
+        // Track every player's opposing squad signature for this round
+        const [tA, tB] = tbl.teams
+        const sqA = [...tbl.squads[tA]].sort().join('+')
+        const sqB = [...tbl.squads[tB]].sort().join('+')
+        for (const pid of tbl.squads[tA]) {
+          assert.equal(seenPlayersThisRound.has(pid), false, `Player ${pid} double-booked in Round ${r}`)
+          seenPlayersThisRound.add(pid)
+          playerOppSquadsByRound[pid].push(`${tB}:${sqB}`)
+        }
+        for (const pid of tbl.squads[tB]) {
+          assert.equal(seenPlayersThisRound.has(pid), false, `Player ${pid} double-booked in Round ${r}`)
+          seenPlayersThisRound.add(pid)
+          playerOppSquadsByRound[pid].push(`${tA}:${sqA}`)
+        }
+      }
+
+      // Every single player plays every round (zero byes!)
+      assert.equal(seenPlayersThisRound.size, 12)
+      seatingHistory[String(r)] = plan.tables
+      roundMetaHistory[String(r)] = { format: plan.format, byeTeamIds: plan.byeTeamIds }
+    }
+
+    // Verify ZERO players face the same opposing squad across consecutive rounds (or any round 1..3!)
+    for (const [pid, oppSquads] of Object.entries(playerOppSquadsByRound)) {
+      assert.equal(oppSquads.length, 3)
+      assert.notEqual(oppSquads[0], oppSquads[1], `Player ${pid} repeated opposing squad in R1->R2`)
+      assert.notEqual(oppSquads[1], oppSquads[2], `Player ${pid} repeated opposing squad in R2->R3`)
+      assert.equal(new Set(oppSquads).size, 3, `Player ${pid} should face 3 distinct opposing squads across R1-R3`)
+    }
+
+    // Verify lastCardsOf sums a team's cards across both Split-Squad tables in the last round
+    const splitScores = {
+      '2_0': { cards: { t1: 0, t2: 5 }, award: { t1: 3, t2: 2 } },
+      '2_1': { cards: { t2: 0, t3: 4 }, award: { t2: 3, t3: 2 } },
+      '2_2': { cards: { t3: 2, t1: 3 }, award: { t3: 2, t1: 1 } },
+    }
+    assert.deepEqual(lastCardsOf({ rounds: 2 }, splitScores), { t1: 3, t2: 5, t3: 6 })
+  })
+
+  it('Round-Robin + Bye rotates A vs B, B vs C, C vs A with Cheering Squad and fair Bye standings', () => {
+    const { teams, players, teamsById } = makeThreeTeams([3, 3, 2])
+    const seatingHistory = {}
+    const roundMetaHistory = {}
+    const matchups = []
+    const byes = []
+
+    for (let r = 1; r <= 3; r++) {
+      const plan = generateRoundPlan({
+        roundNumber: r,
+        teams,
+        players,
+        seatingHistory,
+        roundMetaHistory,
+        preferredMode: 'auto',
+      })
+      assert.equal(plan.format, 'round-robin-bye')
+      assert.equal(plan.recommendedRounds, 3)
+      assert.equal(plan.tables.length, 1)
+      assert.equal(plan.byeTeamIds.length, 1)
+
+      matchups.push(plan.tables[0].teams.join('v'))
+      byes.push(plan.byeTeamIds[0])
+
+      // Verify clean 3D seating on each head-to-head table
+      const tp = buildTablePlayers(plan.tables[0], teamsById, players)
+      const layout = computeAlternatingSeating(tp, { preferredSeatOrder: plan.tables[0].seatOrder })
+      assert.equal(layout.count, tp.length)
+      assert.ok(layout.seats.every((s) => s && Number.isFinite(s.x) && Number.isFinite(s.z)))
+
+      seatingHistory[String(r)] = plan.tables
+      roundMetaHistory[String(r)] = { format: plan.format, byeTeamIds: plan.byeTeamIds }
+    }
+
+    assert.deepEqual(matchups, ['t1vt2', 't2vt3', 't3vt1'])
+    assert.deepEqual(byes, ['t3', 't1', 't2'])
+
+    // Fair Standings test during uneven mid-tournament Bye (after Round 2: t2 played 2 games [4 pts = 2.00 ppg], t1 played 1 game [3 pts = 3.00 ppg], t3 played 1 game [1 pt = 1.00 ppg])
+    const midSession = { id: 'rr1', rounds: 2, status: 'round2', roundMeta: { 1: roundMetaHistory['1'], 2: roundMetaHistory['2'] } }
+    const midTeams = [
+      { ...teams[0], points: 3 },
+      { ...teams[1], points: 4 },
+      { ...teams[2], points: 1 },
+    ]
+    const midScores = {
+      '1_0': { award: { t1: 3, t2: 2 }, cards: { t1: 0, t2: 4 } },
+      '2_0': { award: { t2: 2, t3: 1 }, cards: { t2: 2, t3: 7 } },
+    }
+    assert.equal(hasUnevenByeGames(midTeams, midSession, midScores), true)
+    const midStats = computeTeamStandingsStats(midTeams, midScores, midSession)
+    const midRanked = rankLeague(midTeams, lastCardsOf(midSession, midScores), { stats: midStats, useAverage: true })
+    assert.deepEqual(midRanked.map((t) => t.id), ['t1', 't2', 't3'])
+
+    // After Round 3 completes, all 3 teams have played 2 games (1 Bye each) -> uneven flag turns false & totals govern cleanly
+    const fullSession = { id: 'rr1', rounds: 3, status: 'round3', roundMeta: roundMetaHistory }
+    const fullScores = { ...midScores, '3_0': { award: { t3: 3, t1: 2 }, cards: { t3: 0, t1: 5 } } }
+    const fullTeams = [
+      { ...teams[0], points: 5 },
+      { ...teams[1], points: 4 },
+      { ...teams[2], points: 4 },
+    ]
+    assert.equal(hasUnevenByeGames(fullTeams, fullSession, fullScores), false)
+    const finalStats = computeTeamStandingsStats(fullTeams, fullScores, fullSession)
+    assert.deepEqual(
+      fullTeams.map((t) => finalStats[t.id].played),
+      [2, 2, 2],
+    )
+    assert.deepEqual(
+      fullTeams.map((t) => finalStats[t.id].byes),
+      [1, 1, 1],
+    )
+  })
+
+  it('rotates alternating seat order to avoid back-to-back repeated neighbors in 3-way fallback tables', () => {
+    const { teams, players, teamsById } = makeThreeTeams([2, 2, 2])
+    const seatingHistory = {}
+
+    const r1 = generateRoundPlan({ roundNumber: 1, teams, players, seatingHistory, preferredMode: 'three-way' })
+    seatingHistory['1'] = r1.tables
+    const r2 = generateRoundPlan({ roundNumber: 2, teams, players, seatingHistory, preferredMode: 'three-way' })
+
+    const r1Pairs = new Set(extractNeighborPairs(r1.tables[0].seatOrder))
+    const r2Pairs = extractNeighborPairs(r2.tables[0].seatOrder)
+    const repeated = r2Pairs.filter((p) => r1Pairs.has(p)).length
+
+    // Both rounds stay strictly alternating (0 same-team conflicts) while changing seat neighbors!
+    const r2Layout = computeAlternatingSeating(buildTablePlayers(r2.tables[0], teamsById, players), {
+      preferredSeatOrder: r2.tables[0].seatOrder,
+    })
+    assert.equal(r2Layout.conflictCount, 0)
+    assert.ok(repeated < r2Pairs.length, `Expected R2 seat order to rotate away from R1 neighbors (repeated=${repeated}/${r2Pairs.length})`)
+    assert.notDeepEqual(r1.tables[0].seatOrder, r2.tables[0].seatOrder)
+  })
+
+  it('handles mid-game player dropout cleanly by adapting upcoming rounds without corrupting completed round results', () => {
+    const { teams, players } = makeThreeTeams([4, 4, 4])
+    const seatingHistory = {}
+    const roundMetaHistory = {}
+
+    // Round 1 runs as Split-Squad (3 tables) and is completed/scored
+    const r1 = generateRoundPlan({ roundNumber: 1, teams, players, seatingHistory, roundMetaHistory })
+    assert.equal(r1.format, 'split-squad')
+    seatingHistory['1'] = r1.tables
+    roundMetaHistory['1'] = { format: r1.format, byeTeamIds: r1.byeTeamIds }
+    const r1Snapshot = JSON.stringify(seatingHistory['1'])
+
+    // Mid-tournament dropout: 1 player withdraws from Team 1 (now 3 players < 4)
+    const remainingPlayers = players.filter((p) => p.id !== 't1_p4')
+    const updatedTeams = teams.map((t) =>
+      t.id === 't1' ? { ...t, members: t.members.slice(0, 3) } : t,
+    )
+
+    // Round 2 regenerates cleanly as Round-Robin + Bye while Round 1 history stays untouched!
+    const r2 = generateRoundPlan({
+      roundNumber: 2,
+      teams: updatedTeams,
+      players: remainingPlayers,
+      seatingHistory,
+      roundMetaHistory,
+    })
+    assert.equal(r2.format, 'round-robin-bye')
+    assert.equal(r2.tables.length, 1)
+    assert.equal(r2.byeTeamIds.length, 1)
+    assert.equal(JSON.stringify(seatingHistory['1']), r1Snapshot)
+    assert.ok(!r2.tables[0].seatOrder.includes('t1_p4'))
   })
 })

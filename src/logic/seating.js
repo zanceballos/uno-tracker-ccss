@@ -242,20 +242,186 @@ function computeSquarePerimeterPositions(n, metrics) {
 }
 
 /**
+ * Builds canonical undirected pair key for two adjacent player IDs.
+ */
+const neighborPairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+
+/**
+ * Extracts all circular adjacent player-ID neighbor pairs around a seated table.
+ */
+export function extractNeighborPairs(seatsOrIds = []) {
+  const ids = (Array.isArray(seatsOrIds) ? seatsOrIds : [])
+    .map((s) => (typeof s === 'string' ? s : s?.id))
+    .filter(Boolean)
+  const pairs = []
+  const n = ids.length
+  if (n <= 1) return pairs
+  if (n === 2) {
+    pairs.push(neighborPairKey(ids[0], ids[1]))
+    return pairs
+  }
+  for (let i = 0; i < n; i++) {
+    pairs.push(neighborPairKey(ids[i], ids[(i + 1) % n]))
+  }
+  return pairs
+}
+
+/**
+ * Collects recent adjacent neighbor pairs from prior rounds in `session.seating`.
+ */
+export function collectRecentNeighborPairs(seatingHistory = {}, excludeRoundKey = null) {
+  const pairCounts = new Map()
+  for (const [roundKey, tables] of Object.entries(seatingHistory ?? {})) {
+    if (excludeRoundKey && roundKey === String(excludeRoundKey)) continue
+    if (!Array.isArray(tables)) continue
+    for (const table of tables) {
+      const order = Array.isArray(table?.seatOrder) ? table.seatOrder : []
+      for (const pair of extractNeighborPairs(order)) {
+        pairCounts.set(pair, (pairCounts.get(pair) ?? 0) + 1)
+      }
+    }
+  }
+  return pairCounts
+}
+
+/**
+ * Scores how many adjacent player pairs in `arranged` appeared in `recentNeighborPairs` (Set or Map).
+ */
+function countRepeatedNeighbors(arranged, recentNeighborPairs) {
+  if (!recentNeighborPairs) return 0
+  const isMap = recentNeighborPairs instanceof Map
+  const isSet = recentNeighborPairs instanceof Set
+  if (!isMap && !isSet) return 0
+  let score = 0
+  for (const pair of extractNeighborPairs(arranged)) {
+    if (isMap) score += recentNeighborPairs.get(pair) ?? 0
+    else if (recentNeighborPairs.has(pair)) score += 1
+  }
+  return score
+}
+
+/**
+ * Rotates an array cyclically by `offset`.
+ */
+function rotateArray(arr, offset) {
+  const len = arr.length
+  if (len <= 1) return arr.slice()
+  const k = ((offset % len) + len) % len
+  return [...arr.slice(k), ...arr.slice(0, k)]
+}
+
+/**
+ * Evaluates valid alternating seat candidates (permuting bucket order & intra-team player shifts)
+ * to minimize repeated side-by-side neighbors without ever worsening same-team conflicts.
+ */
+function pickBestAlternatingOrder(buckets, recentNeighborPairs = null, rotationOffset = 0) {
+  const evaluate = (candBuckets) => {
+    const rr = buildRoundRobinOrder(candBuckets)
+    const rrConf = countCircularConflicts(rr).conflictCount
+    if (rrConf === 0) return { arranged: rr, conflictCount: 0 }
+    const eo = buildEvenOddOrder(candBuckets)
+    const eoConf = countCircularConflicts(eo).conflictCount
+    return eoConf <= rrConf
+      ? { arranged: eo, conflictCount: eoConf }
+      : { arranged: rr, conflictCount: rrConf }
+  }
+
+  const base = evaluate(buckets)
+  const hasHistory =
+    recentNeighborPairs instanceof Map
+      ? recentNeighborPairs.size > 0
+      : recentNeighborPairs instanceof Set
+        ? recentNeighborPairs.size > 0
+        : false
+
+  if (!hasHistory && !rotationOffset) {
+    return base.arranged
+  }
+
+  // Build compact set of bucket orderings (rotations + reversed rotations)
+  const bucketOrders = []
+  for (let bRot = 0; bRot < buckets.length; bRot++) {
+    const shifted = rotateArray(buckets, bRot)
+    bucketOrders.push(shifted)
+    if (buckets.length >= 3) {
+      bucketOrders.push([...shifted].reverse())
+    }
+  }
+
+  let bestArranged = base.arranged
+  let bestConflicts = base.conflictCount
+  let bestRepeats = countRepeatedNeighbors(base.arranged, recentNeighborPairs)
+  let bestScore = bestConflicts * 1000 + bestRepeats
+
+  // Try bucket orderings combined with intra-team player rotations/reversals
+  const maxTeamSize = Math.max(1, ...buckets.map((b) => b.players.length))
+  const seenSigs = new Set()
+
+  for (let oIdx = 0; oIdx < bucketOrders.length; oIdx++) {
+    const bOrder = bucketOrders[oIdx]
+    for (let shift = 0; shift < maxTeamSize; shift++) {
+      for (const revOdd of [false, true]) {
+        const tweaked = bOrder.map((b, bi) => {
+          const rotated = rotateArray(b.players, shift + bi * (rotationOffset + 1))
+          return {
+            ...b,
+            players: revOdd && bi % 2 === 1 ? rotated.reverse() : rotated,
+          }
+        })
+        // Re-sort by descending size while preserving relative order among equal sizes
+        const sortedTweaked = [...tweaked].sort((a, b) => b.players.length - a.players.length)
+        const cand = evaluate(sortedTweaked)
+        if (cand.conflictCount > bestConflicts) continue
+
+        const sig = cand.arranged.map((p) => p.id).join(',')
+        if (seenSigs.has(sig)) continue
+        seenSigs.add(sig)
+
+        const repeats = countRepeatedNeighbors(cand.arranged, recentNeighborPairs)
+        const totalScore = cand.conflictCount * 1000 + repeats
+        if (totalScore < bestScore) {
+          bestArranged = cand.arranged
+          bestConflicts = cand.conflictCount
+          bestRepeats = repeats
+          bestScore = totalScore
+          if (bestConflicts === 0 && bestRepeats === 0) return bestArranged
+        }
+      }
+    }
+  }
+
+  return bestArranged
+}
+
+/**
  * Pure, unit-testable square-table alternating seating solver.
  * Arranges `players` around all 4 sides of a square table so no two teammates sit adjacent
  * (including across corners and wrap-around seat N-1 <-> seat 0) whenever mathematically possible.
+ *
+ * Optional `options`:
+ * - `recentNeighborPairs`: Map<pairKey, count> | Set<pairKey> to avoid seating the same neighbors back-to-back
+ * - `preferredSeatOrder`: string[] of player IDs (e.g. from `table.seatOrder`) honored whenever it achieves
+ *   the minimum same-team conflict count
+ * - `rotationOffset`: number (e.g. round index) used to vary seatings cleanly across rounds
  */
-export function computeAlternatingSeating(players = []) {
+export function computeAlternatingSeating(players = [], options = {}) {
   const rawList = Array.isArray(players) ? players.filter(Boolean) : []
 
-  const normalized = rawList.map((p, idx) => {
+  const seenIds = new Set()
+  const normalized = []
+  for (let idx = 0; idx < rawList.length; idx++) {
+    const p = rawList[idx]
     const color = teamColor(p.colorIndex ?? 0)
     const teamId = p.teamId != null && p.teamId !== '' ? String(p.teamId) : `team_${idx}`
     const fullName = String(p.name ?? '').trim() || `Player ${idx + 1}`
-    return {
+    const explicitId = p.id != null && p.id !== '' ? String(p.id) : null
+    if (explicitId && seenIds.has(explicitId)) continue
+    let id = explicitId ?? `${teamId}_p${idx}`
+    while (seenIds.has(id)) id = `${id}_${idx}`
+    seenIds.add(id)
+    normalized.push({
       ...p,
-      id: p.id != null && p.id !== '' ? String(p.id) : `${teamId}_p${idx}`,
+      id,
       name: fullName,
       displayName: truncatePlayerName(fullName, MAX_NAMEPLATE_CHARS),
       teamId,
@@ -264,8 +430,8 @@ export function computeAlternatingSeating(players = []) {
       teamHex: p.teamHex || color.hex,
       teamInk: p.teamInk || (color.text === 'text-white' ? '#FFFFFF' : '#111111'),
       isMyTeam: Boolean(p.isMyTeam),
-    }
-  })
+    })
+  }
 
   const n = normalized.length
   const metrics = computeTableGeometryMetrics(n)
@@ -302,18 +468,35 @@ export function computeAlternatingSeating(players = []) {
     (a, b) => b.players.length - a.players.length || a.order - b.order,
   )
 
+  const { recentNeighborPairs = null, preferredSeatOrder = null, rotationOffset = 0 } = options ?? {}
+
   let arranged
   if (n <= 2 || buckets.length <= 1) {
     arranged = normalized
   } else {
-    const rrCandidate = buildRoundRobinOrder(buckets)
-    const rrCheck = countCircularConflicts(rrCandidate)
-    if (rrCheck.conflictCount === 0) {
-      arranged = rrCandidate
-    } else {
-      const eoCandidate = buildEvenOddOrder(buckets)
-      const eoCheck = countCircularConflicts(eoCandidate)
-      arranged = eoCheck.conflictCount <= rrCheck.conflictCount ? eoCandidate : rrCandidate
+    arranged = pickBestAlternatingOrder(buckets, recentNeighborPairs, rotationOffset)
+
+    // If a persisted `seatOrder` (e.g. from round generation) covers the exact seated players
+    // without worsening same-team conflicts, honor it so every screen renders identical seats.
+    if (Array.isArray(preferredSeatOrder) && preferredSeatOrder.length === n) {
+      const byId = new Map(normalized.map((p) => [p.id, p]))
+      const seenPref = new Set()
+      const ordered = []
+      for (const rawId of preferredSeatOrder) {
+        const sid = String(rawId)
+        if (seenPref.has(sid)) continue
+        const found = byId.get(sid)
+        if (!found) continue
+        seenPref.add(sid)
+        ordered.push(found)
+      }
+      if (ordered.length === n) {
+        const prefConflicts = countCircularConflicts(ordered).conflictCount
+        const optConflicts = countCircularConflicts(arranged).conflictCount
+        if (prefConflicts <= optConflicts) {
+          arranged = ordered
+        }
+      }
     }
   }
 
@@ -359,7 +542,8 @@ export function computeAlternatingSeating(players = []) {
 }
 
 /**
- * Extracts normalized table players for a given seating table entry `{ teams: [teamId, ...] }`.
+ * Extracts normalized table players for a given seating table entry `{ teams: [teamId, ...], squads?: { [teamId]: [playerId, ...] } }`.
+ * Priority: recorded score participants -> pre-assigned Split-Squad players -> full active team roster -> team.members fallback.
  */
 export function buildTablePlayers(table, teamsById = {}, players = [], score = null, myTeamId = null) {
   const teamIds = Array.isArray(table?.teams) ? table.teams : []
@@ -376,12 +560,23 @@ export function buildTablePlayers(table, teamsById = {}, players = [], score = n
     const isMyTeam = Boolean(myTeamId && team.id === myTeamId)
 
     const recordedIds = score?.participants?.[team.id]
+    const squadIds = table?.squads?.[team.id]
     let teamPlayers = []
 
     if (Array.isArray(recordedIds) && recordedIds.length > 0) {
       teamPlayers = recordedIds
         .map((pid) => playersById.get(pid))
         .filter(Boolean)
+        .map((p) => ({
+          id: p.id,
+          name: firstName(p.name) || p.name,
+        }))
+    }
+
+    if (teamPlayers.length === 0 && Array.isArray(squadIds) && squadIds.length > 0) {
+      teamPlayers = squadIds
+        .map((pid) => playersById.get(pid))
+        .filter((p) => p && p.teamId === team.id)
         .map((p) => ({
           id: p.id,
           name: firstName(p.name) || p.name,

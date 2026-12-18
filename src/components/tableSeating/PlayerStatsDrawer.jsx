@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { editorialWipe } from '../../lib/motion'
 import { CrownIcon, TrophyIcon, UsersIcon, XIcon } from '../Icons'
 
 const SIDE_LABELS = {
@@ -41,10 +42,10 @@ export default function PlayerStatsDrawer({
           role="dialog"
           aria-modal="false"
           aria-label={`Player stats for ${stats.name}`}
-          initial={{ x: '104%', opacity: 0.4 }}
-          animate={{ x: 0, opacity: 1 }}
-          exit={{ x: '104%', opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
+          initial={{ x: '104%' }}
+          animate={{ x: 0 }}
+          exit={{ x: '104%' }}
+          transition={editorialWipe}
           className="pointer-events-auto absolute bottom-3 right-3 top-3 z-30 flex w-[calc(100%-1.5rem)] max-w-[340px] flex-col overflow-hidden rounded-2xl border-2 border-white/80 bg-uno-card text-white shadow-[5px_5px_0_0_rgba(255,255,255,0.14)] sm:bottom-4 sm:right-4 sm:top-4 sm:max-w-[360px]"
         >
           {/* Team color top accent strip */}

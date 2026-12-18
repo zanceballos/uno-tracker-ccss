@@ -1,9 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import use3DPref from '../../hooks/use3DPref'
 import usePast from '../../hooks/usePast'
+import { cardSnap } from '../../lib/motion'
 import { computePlayerStats } from '../../logic/playerStats'
 import { buildTablePlayers, computeAlternatingSeating } from '../../logic/seating'
+import { FormatBadge } from '../FormatBanner'
 import { AlertIcon, TvIcon } from '../Icons'
+import { CardCutOverlay, CardFlipLoader } from '../motion/Loaders'
 import { resolveTeamColor } from '../teamColors'
 import WebGLErrorBoundary from '../three/WebGLErrorBoundary'
 import PlayerStatsDrawer from './PlayerStatsDrawer'
@@ -16,17 +20,10 @@ const TableSeatingCanvas = lazy(() => import('./TableSeatingCanvas'))
 
 function SeatingLoadingState({ tableNumber }) {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center bg-uno-black px-6 text-center text-white">
-      <div className="flex items-center gap-1.5">
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-red" />
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-yellow [animation-delay:120ms]" />
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-green [animation-delay:240ms]" />
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-blue [animation-delay:360ms]" />
-      </div>
-      <p className="mt-3 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink-muted">
-        Setting up Table {tableNumber}…
-      </p>
-    </div>
+    <CardFlipLoader
+      caption="SETTING THE TABLE…"
+      subcaption={`Arranging Table ${tableNumber} seats`}
+    />
   )
 }
 
@@ -45,6 +42,8 @@ export default function TableSeatingSection({
   players = [],
   scores = {},
   myTeamId = null,
+  myPlayerId = null,
+  formatMeta = null,
   projector = false,
   force2D = false,
 }) {
@@ -63,8 +62,11 @@ export default function TableSeatingSection({
         .map((id) => teamsById[id])
         .filter((tm) => tm?.members?.length)
       const tablePlayers = buildTablePlayers(table, teamsById, players, score, myTeamId)
-      const seating = computeAlternatingSeating(tablePlayers)
-      const isMine = Boolean(myTeamId && table?.teams?.includes(myTeamId))
+      const seating = computeAlternatingSeating(tablePlayers, {
+        preferredSeatOrder: table?.seatOrder,
+      })
+      const hasMyPlayer = Boolean(myPlayerId && tablePlayers.some((p) => p.id === myPlayerId))
+      const isMine = hasMyPlayer || (!table?.squads && Boolean(myTeamId && table?.teams?.includes(myTeamId))) || (!myPlayerId && Boolean(myTeamId && table?.teams?.includes(myTeamId)))
       return {
         index: i,
         tableNumber: i + 1,
@@ -73,7 +75,7 @@ export default function TableSeatingSection({
         isMine,
       }
     })
-  }, [tables, round, teamsById, players, scores, myTeamId])
+  }, [tables, round, teamsById, players, scores, myTeamId, myPlayerId])
 
   const myTableIdx = useMemo(
     () => tableEntries.findIndex((entry) => entry.isMine),
@@ -196,9 +198,17 @@ export default function TableSeatingSection({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="uno-stamp">{stageTitle || 'LIVE STAGE'}</span>
-            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
-              Alternating Team Seats
-            </span>
+            {formatMeta?.label ? (
+              <FormatBadge
+                format={formatMeta.format}
+                label={formatMeta.label}
+                size={projector ? 'projector' : 'sm'}
+              />
+            ) : (
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
+                Alternating Team Seats
+              </span>
+            )}
           </div>
           <h2 className={`mt-1.5 font-display font-bold tracking-tight text-white ${
             projector ? 'text-3xl xl:text-4xl' : 'text-2xl sm:text-3xl'
@@ -208,7 +218,7 @@ export default function TableSeatingSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Flat Multi-Table Pill Switcher (Table 1 | Table 2 | …) */}
+          {/* Flat Multi-Table Pill Switcher with shared-element `layoutId="table-switcher-pill"` */}
           {tableCount > 1 && (
             <div
               role="tablist"
@@ -224,23 +234,33 @@ export default function TableSeatingSection({
                     role="tab"
                     aria-selected={active}
                     onClick={() => handleSelectTable(idx)}
-                    className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 font-mono font-bold uppercase tracking-[0.06em] transition ${
+                    className={`relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 font-mono font-bold uppercase tracking-[0.06em] transition-colors ${
                       projector ? 'text-xs' : 'text-[11px]'
                     } ${
                       active
-                        ? 'bg-white text-uno-black'
-                        : 'text-ink-muted hover:bg-white/10 hover:text-white'
+                        ? 'text-uno-black'
+                        : 'text-ink-muted hover:text-white'
                     }`}
                   >
-                    <span>Table {entry.tableNumber}</span>
-                    {entry.isMine && (
-                      <span
-                        aria-label="Your table"
-                        className={`inline-block size-2 rounded-full ${
-                          active ? 'bg-uno-red' : 'bg-uno-yellow'
-                        }`}
+                    {active && (
+                      <motion.span
+                        layoutId="table-switcher-pill"
+                        transition={cardSnap}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-white"
                       />
                     )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <span>Table {entry.tableNumber}</span>
+                      {entry.isMine && (
+                        <span
+                          aria-label="Your table"
+                          className={`inline-block size-2 rounded-full ${
+                            active ? 'bg-uno-red' : 'bg-uno-yellow'
+                          }`}
+                        />
+                      )}
+                    </span>
                   </button>
                 )
               })}
@@ -288,7 +308,7 @@ export default function TableSeatingSection({
         </div>
       </div>
 
-      {/* 3D / 2D Black UNO Stage Viewport */}
+      {/* 3D / 2D Black UNO Stage Viewport with Card-Cut Shuffle Overlay */}
       <div
         className={`relative w-full overflow-hidden bg-uno-black ${
           projector
@@ -296,6 +316,10 @@ export default function TableSeatingSection({
             : 'h-[340px] sm:h-[380px] lg:h-[420px]'
         }`}
       >
+        <CardCutOverlay
+          triggerKey={stageKey}
+          label={`TABLE ${activeEntry.tableNumber} · ${stageTitle || 'DEALING'}`}
+        />
         {shouldRender3D ? (
           <WebGLErrorBoundary fallback={fallback2D} onError={handleContextLost}>
             <Suspense fallback={<SeatingLoadingState tableNumber={activeEntry.tableNumber} />}>

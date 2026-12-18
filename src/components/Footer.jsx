@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { TOURNAMENT_CONFIG } from '../config/tournament'
 import { GitHubIcon } from './Icons'
 import Modal from './Modal'
+import { EditorialUnderlineLink } from './motion/TactilePrimitives'
 
 export default function Footer({ compactBottom = false }) {
   const [creditsOpen, setCreditsOpen] = useState(false)
@@ -12,7 +13,7 @@ export default function Footer({ compactBottom = false }) {
         compactBottom ? 'pb-10' : 'pb-24 md:pb-10'
       }`}
     >
-      {/* Attribution & Partners Strip */}
+      {/* Attribution & Partners Strip with editorial left-to-right hairline underline draws */}
       <div className="mb-3">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-ink-subtle">
           Built in collaboration with
@@ -24,20 +25,13 @@ export default function Footer({ compactBottom = false }) {
         className="grid grid-cols-2 items-center gap-x-6 gap-y-5 border-y border-white/15 py-5 sm:gap-x-8 md:flex md:items-center md:justify-between md:gap-8"
       >
         {TOURNAMENT_CONFIG.partners.map((p) => (
-          <a
-            key={p.id}
-            href={p.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={p.label}
-            className="group flex min-w-0 items-center gap-2.5 text-white opacity-70 transition-opacity duration-200 hover:opacity-100 focus-visible:opacity-100"
-          >
+          <EditorialUnderlineLink key={p.id} href={p.href} label={p.label}>
             {p.logoSrc ? (
               <img
                 src={p.logoSrc}
                 alt={p.label}
                 loading="lazy"
-                className={`${p.logoClass ?? 'h-8'} w-auto max-w-full object-contain`}
+                className={`${p.logoClass ?? 'h-8'} w-auto max-w-full object-contain opacity-80 transition-opacity duration-200 group-hover:opacity-100`}
               />
             ) : (
               <>
@@ -63,7 +57,7 @@ export default function Footer({ compactBottom = false }) {
                 </div>
               </>
             )}
-          </a>
+          </EditorialUnderlineLink>
         ))}
       </div>
 

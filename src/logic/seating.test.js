@@ -199,6 +199,22 @@ describe('computeAlternatingSeating — mandatory edge cases', () => {
       assert.ok(dot > 0.999, `Seat ${seat.seatIndex} (${seat.side}) not facing inward (dot=${dot})`)
     }
   })
+
+  it('deduplicates duplicate explicit IDs and ignores corrupted duplicate preferredSeatOrder entries', () => {
+    const res = computeAlternatingSeating(
+      [
+        { id: 'p1', name: 'Ali', teamId: 'A', colorIndex: 0 },
+        { id: 'p1', name: 'Ali Duplicate', teamId: 'A', colorIndex: 0 },
+        { id: 'p2', name: 'Budi', teamId: 'B', colorIndex: 1 },
+        { id: 'p3', name: 'Citra', teamId: 'A', colorIndex: 0 },
+        { id: 'p4', name: 'Dana', teamId: 'B', colorIndex: 1 },
+      ],
+      { preferredSeatOrder: ['p1', 'p1', 'p2', 'p3'] },
+    )
+    assert.equal(res.count, 4)
+    assert.equal(new Set(res.seats.map((s) => s.id)).size, 4)
+    assert.equal(res.conflictCount, 0)
+  })
 })
 
 describe('buildTablePlayers', () => {

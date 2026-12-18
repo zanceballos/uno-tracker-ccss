@@ -9,6 +9,7 @@ import {
   TrophyIcon,
   TvIcon,
 } from '../Icons'
+import { CardFlipLoader } from '../motion/Loaders'
 import WebGLErrorBoundary from '../three/WebGLErrorBoundary'
 import HallOfFameModal from './HallOfFameModal'
 import { buildChampionExhibits } from './buildExhibits'
@@ -19,17 +20,10 @@ const HallOfFameCanvas = lazy(() => import('./HallOfFameCanvas'))
 
 function GalleryLoadingState() {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center bg-uno-black px-6 text-center text-white">
-      <div className="flex items-center gap-1.5">
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-red" />
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-yellow [animation-delay:120ms]" />
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-green [animation-delay:240ms]" />
-        <span className="size-2.5 animate-pulse rounded-full bg-uno-blue [animation-delay:360ms]" />
-      </div>
-      <p className="mt-3 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink-muted">
-        Loading 3D Hall of Fame…
-      </p>
-    </div>
+    <CardFlipLoader
+      caption="CURATING GALLERY…"
+      subcaption="Opening 3D Hall of Fame"
+    />
   )
 }
 
