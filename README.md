@@ -1,247 +1,319 @@
 <div align="center">
 
-# 🎴 Uno Tracker
+# UNO Tracker CCSS
 
-**Run a youth-led UNO team tournament: teams, tables, scores and live leaderboards.**
+**Live youth UNO team tournament platform for Community Centre volunteers, children, and big-screen spectators.**
 
-![React](https://img.shields.io/badge/React-0072BC?logo=react&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-FFDE00?logo=vite&logoColor=black)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-00A651?logo=tailwindcss&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firebase-ED1C24?logo=firebase&logoColor=white)
-![License](https://img.shields.io/badge/License-TODO-lightgrey)
+Pairs a fast **Organiser Control** dashboard with a zero-chrome **Projector Mode**, smart 3-team matchmaking, synchronized broadcast stingers, and interactive 3D scenes over real-time Cloud Firestore.
 
-[![Live Site](https://img.shields.io/badge/Live_Site-Open_App-00A651?style=for-the-badge)](https://uno-tracker-f0143.web.app)
-[![Organiser Guide](https://img.shields.io/badge/Organiser_Guide-Read-0072BC?style=for-the-badge)](#-quick-start-for-organisers)
-[![Report an Issue](https://img.shields.io/badge/Report_an_Issue-Contact-ED1C24?style=for-the-badge)](#-contact--support)
+[![Version](https://img.shields.io/badge/version-v2.0.0-D93025?style=flat-square)](https://github.com/zanceballos/uno-tracker-ccss)
+[![React](https://img.shields.io/badge/React-19.3.1-1D4ED8?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8.3.4-F5C400?style=flat-square&logo=vite&logoColor=111111)](https://vite.dev/)
+[![Three.js](https://img.shields.io/badge/Three.js_0.187_%2B_R3F_9.8-18181B?style=flat-square&logo=threedotjs&logoColor=white)](https://r3f.docs.pmnd.rs/)
+[![Firebase](https://img.shields.io/badge/Firebase-13.1.0-EA580C?style=flat-square&logo=firebase&logoColor=white)](https://firebase.google.com/)
+[![License](https://img.shields.io/badge/License-Not_Specified-737380?style=flat-square)](#credits-attribution--license)
 
-<!-- TODO: add a screenshot, e.g. ![Uno Tracker screenshot](docs/screenshot.png) -->
+[Live App](https://uno-tracker-f0143.web.app) · [Quick Start](#getting-started-quick-start) · [Architecture](#system-architecture) · [Developer Cookbook](#developer-modification-cookbook) · [GitHub Repo](https://github.com/zanceballos/uno-tracker-ccss)
+
+<!--
+  Screenshots / Demo GIFs (add assets under docs/ and uncomment):
+  ![Projector Mode — 3D Alternating Seating](docs/projector-3d-seating.png)
+  ![3D Curved UNO Hall of Fame Gallery](docs/hall-of-fame-3d.gif)
+  ![Organiser Control Dashboard](docs/organiser-dashboard.png)
+-->
 
 </div>
 
-## 📑 Table of Contents
+---
 
-[About](#-about) · [Quick Start](#-quick-start-for-organisers) · [Roles](#-roles) · [Features](#-features) · [Tech Stack](#️-tech-stack-and-architecture) · [Setup](#️-setup-for-maintainers) · [Privacy](#-security-and-privacy) · [Handover](#-handover-checklist) · [Limits](#-known-limitations-and-ideas) · [Team](#-project-team) · [Contact](#-contact--support)
+## Table of Contents
 
-*Last updated: 5 Nov 2026*
+- [Real-World Use Cases & User Roles](#real-world-use-cases--user-roles)
+- [Feature Overview (`v2.0.0`)](#feature-overview-v200)
+- [System Architecture](#system-architecture)
+- [Repository Structure & Tech Stack](#repository-structure--tech-stack)
+- [Data Model & Engineering Invariants](#data-model--engineering-invariants)
+- [Getting Started (Quick Start)](#getting-started-quick-start)
+- [Developer Modification Cookbook](#developer-modification-cookbook)
+- [Testing, Troubleshooting & Release Checklist](#testing-troubleshooting--release-checklist)
+- [Version `2.0.0` Changelog Summary](#version-200-changelog-summary)
+- [Credits, Attribution & License](#credits-attribution--license)
 
-## 🎴 About
+---
 
-Uno Tracker helps a community centre run a UNO tournament for teams of youths. Players join a team on their phone. Organisers run the rounds and enter scores, and everyone sees tables and leaderboards live. It was built so youths can organise and keep running the tournament themselves.
+## Real-World Use Cases & User Roles
 
-[⬆ Back to top](#-uno-tracker)
+| Role | Routes | How UNO Tracker Serves Them |
+|---|---|---|
+| **Tournament Volunteers** *(Organisers)* | `/admin` | Guided **Next Step** checklist runs sessions, QR registration, team auto-assign/shuffling, inline team renaming, 15-minute round timers, score entry/edits/undo, walk-ins, withdrawals, alert previews, and ceremony replays. |
+| **Children & Players** *(Mobile)* | `/`, `/join`, `/session`, `/leaderboards` | Scan the venue QR code to join anonymously (first names only), find their table and alternating seat in 3D/2D, and track live standings and personal stats. |
+| **Spectators & Big Screen** *(Projector)* | `/display`, `/hall-of-fame` | Zero-chrome room-readable display featuring 3D *"Here Is Your Table"* auto-cycling seating, live rank overtakes, *"Resting / Cheering Squad"* badges, broadcast stingers, optional SFX, the 4-Act Champion Ceremony, and the 3D Curved Hall of Fame. |
+| **CCSS Handover & Developers** | `src/config/`, `src/lib/`, `src/logic/` | Centralized branding/rewards config, single-source motion tokens, pure unit-tested tournament rules, atomic Firestore writes, and guarded lazy 3D modules. |
 
-## 🚀 Quick Start for Organisers
+**Handled live-event edge cases:**
+- **3-team sessions (`>= 4` vs `< 4` players/team):** Auto-selects **Split-Squad** (3 parallel 2-team tables, zero byes) or **Round-Robin + Rotating Bye** (*Cheering Squad*) with PPG-adjusted standings when games played are uneven.
+- **Imbalanced or large tables:** Alternating seating hits the mathematical lower bound `max(0, 2M - N)` perimeter conflicts without hanging and falls back to 2D automatically above `N > 12`.
+- **Mid-round dropouts, walk-ins & Final withdrawals:** Walk-ins join safely (new/emptied teams start level with the lowest team); unstarted rounds recalculate on dropout; if a Finalist withdraws before scoring, `reconcileFinalSeating` auto-promotes the next ranked team and broadcasts `TEAM_WITHDRAWN_PROMOTION`.
+- **Flaky venue Wi-Fi & older laptops:** `<SyncStatusPill>` surfaces `synced / saving / saved / offline` state; all 3D canvases cap `dpr={[1, 1.5]}`, honor **Reduce Motion / 3D off**, and fall back cleanly to 2D on WebGL failure.
 
-Open the site, tap **I'm an Organiser** and log in. Then follow the big **Next step** panel on the admin page. It shows a checklist and only lets you continue when the checks pass.
+---
 
-1. **Create a session.** Tap **+ New session**. Enter a name, date and number of teams.
-2. **Choose the mode.** *Players choose their team* (they pick a team) or *Mixed teams* (they only type their name and you assign teams).
-3. **Open registration.** Show the QR code on the home page so players can join.
-4. **Close registration.** You need at least 2 teams with players, and every player on a team.
-5. **Set the teams.** In *Players and Teams*, move players around. In Mixed mode use **Auto-assign**: preview, **Shuffle again** if you like, then **Lock teams**.
-6. **Announce the rules.** Tap **Rules** and read them out loud. Make sure every table has a deck of cards.
-7. **Start the round.** Tables are shown on players' phones. Press **Start timer** (15 minutes).
-8. **Enter results.** For each table, tick who played, type the cards left for each team, and save. Tick **Went out** only if a team played all its cards.
-9. **End the round.** Press **End round early** if a team goes out, or wait for the timer. Every table must have a score.
-10. **Next round or finals.** Choose **Play another round** or **Skip to the finals**. A play-off appears only if teams are tied.
-11. **Finish the session.** Press **Finish session** to save the results to the leaderboards.
+## Feature Overview (`v2.0.0`)
+
+- **Core Tournament Flow:** Full lifecycle (`upcoming` → `registration` → `closed` → `round1`–`round3` → optional `playoff` → Top 3 `final` → `done` archive) with stage guards, **Go back one step**, score edit/undo, participation tracking, and point adjustment logs.
+- **Editorial UNO Visual System *(New in `v2.0.0`)*:** Matte Black UNO Table Surface (`#111111` / `#1A1A1E`) paired with warm-paper (`#FAF8F2`) + matte ink (`#18181B`) editorial cards/stingers, `tabular-nums` typography, matte UNO Red (`#D93025`), Yellow (`#F5C400`), Green (`#15803D`), Blue (`#1D4ED8`) accents, and primitives in `src/components/uno/` (`UnoCard`, `WildCardEmblem`, `TeamCardChip`, `CardFanBackdrop`).
+- **Smart Matchmaking & 3-Team Rotation *(New in `v2.0.0`)*:** `detectMatchmakingFormat` & `generateRoundPlan` (`src/logic/tables.js`) handle Split-Squad (`>= 4`/team), Round-Robin + Bye (`< 4`/team) with cumulative Bye fairness (`computeByePriority`), 3-way fallback, anti-repeat opponent & neighbor-seat shuffling, and volunteer overrides.
+- **Interactive 3D *"Here Is Your Table"* *(New in `v2.0.0`)*:** Lazy R3F square-table seating (`TableSeatingCanvas.jsx`) driven by `computeAlternatingSeating`, `distributeSquareSides`, and `computeTableGeometryMetrics` (`src/logic/seating.js`), with clickable `PlayerStatsDrawer`, multi-table switcher + 8s Projector Auto-Cycle, 2D fallback (`TableSeating2D.jsx`) for `N > 12`, and strict GPU disposal.
+- **3D Curved UNO Hall of Fame *(New in `v2.0.0`)*:** Concentric architectural corridor (`HallOfFameGallery.jsx`, `HallOfFameCanvas.jsx`, `galleryMath.js`) scaling `CURVE_RADIUS` past `MAX_BASE_COUNT = 12` sessions, procedural 800×1000 4:5 `CanvasTexture` posters & plaques (`textures.js`), damped `CurvedCameraRig` (wheel/drag/keys/parallax/Auto-Tour), and right-side Framer Motion `HallOfFameModal`.
+- **Custom Team Renaming *(New in `v2.0.0`)*:** Inline renaming (`InlineTeamName.jsx`, 1–24 chars, unique per session, empty resets to default) decoupled from immutable `team.id` and locked UNO `color` / `colorIndex`, syncing live across Standings, Brackets, 3D Tables, Projector, and archived `pastSessions` via `renameTeam` (`runTransaction`).
+- **Bespoke Framer Motion System *(New in `v2.0.0`)*:** Centralized tokens (`src/lib/motion.ts`) with dual-speed ergonomics (`volunteerSnappy` vs. theatrical Projector timings), `<BootSplash>`, `<CardFlipLoader>`, `layoutId` pills, `layout="position"` rank overtakes, `<RollingNumber>`, SVG `pathLength` bracket connectors, and global **Reduce Motion** toggle (`MotionProvider.jsx`).
+- **11 Broadcast Stingers & 4-Act Champion Ceremony *(New in `v2.0.0`)*:** Firestore-synced `activeTransitionEvent` alerts (`SESSION_OPENED`, `TEAMS_LOCKED`, `ROUND_STARTING` with `3 → 2 → 1 → DEAL`, `TABLE_SUBMITTED`, `ROUND_ENDED`, `TIEBREAKER_TRIGGERED`, `TEAM_WITHDRAWN_PROMOTION`, `FINALISTS_LOCKED`, `GRAND_FINAL_STARTING`, `FINAL_ENDED_TALLYING`, `SESSION_ARCHIVED`), deduplicated FIFO `useTransitionQueue` (`lastSeenId` refresh safety), muted-by-default Web Audio SFX (`broadcastAudio.js`), **Admin → Settings** `TransitionPreviewDrawer`, and imperative `useAnimate()` 4-Act `ChampionCeremony.jsx`.
+- **Accessibility, Performance & Attribution:** `WebGLErrorBoundary` + `webglcontextlost` 2D fallbacks on every `<Canvas>`, `dpr={[1, 1.5]}`, `prefers-reduced-motion`, and monochrome partner footer (`Footer.jsx` — CCSS, NTU, NTU CSL, GitHub; hidden in Projector Mode).
+
+---
+
+## System Architecture
+
+### 1. High-Level System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients["Browser Clients"]
+    AdminUI["Organiser Control (/admin)"]
+    ProjectorUI["Projector Mode (/display & /hall-of-fame)"]
+    PlayerUI["Player Mobile (/join, /session, /leaderboards)"]
+  end
+
+  subgraph AppCore["React 19 + Vite SPA"]
+    Hooks["Hooks (useSession, useScores, useTransitionQueue)"]
+    Engine["Pure Tournament Engine (src/logic/*)"]
+    Motion["Framer Motion + Web Audio SFX"]
+    Three["Lazy R3F 3D Scenes + WebGLErrorBoundary"]
+  end
+
+  subgraph Firebase["Firebase Backend"]
+    Auth["Firebase Auth (Email/Password + Anonymous)"]
+    DB["Cloud Firestore (onSnapshot + Batch / Transaction)"]
+    Hosting["Firebase Hosting (dist/)"]
+  end
+
+  AdminUI --> Hooks
+  ProjectorUI --> Hooks
+  PlayerUI --> Hooks
+  Hooks --> Engine
+  Hooks --> Motion
+  Hooks --> Three
+  Hooks <-->|"Real-time onSnapshot"| DB
+  AdminUI -->|"Atomic writes"| DB
+  PlayerUI -->|"Join / Leave tx"| DB
+  AdminUI --> Auth
+  PlayerUI --> Auth
+  Hosting -.->|"Serves static SPA"| Clients
+```
+
+*Dual-role clients share a pure rule engine, lazy-loaded 3D scenes, and real-time Firestore listeners backed by Firebase Auth and Hosting.*
+
+### 2. Tournament Lifecycle & Broadcast Flow
+
+```mermaid
+stateDiagram-v2
+  [*] --> upcoming: Create Session
+  upcoming --> registration: SESSION_OPENED
+  registration --> closed: TEAMS_LOCKED
+  closed --> league: ROUND_STARTING (3-2-1-DEAL)
+
+  state "League Rounds (Standard / Split-Squad / Round-Robin + Bye)" as league {
+    [*] --> Round1
+    Round1 --> Round2: TABLE_SUBMITTED & ROUND_ENDED
+    Round2 --> Round3: Optional 3rd Round
+  }
+
+  league --> playoff: Top-3 Cut Deadlock (TIEBREAKER_TRIGGERED)
+  league --> final: Top 3 Locked (FINALISTS_LOCKED -> GRAND_FINAL_STARTING)
+  playoff --> final: Tie Settled (FINALISTS_LOCKED -> GRAND_FINAL_STARTING)
+  final --> final: Withdrawal (Auto-Promote + TEAM_WITHDRAWN_PROMOTION)
+  final --> done: FINAL_ENDED_TALLYING -> 4-Act Ceremony
+  done --> [*]: Archived to 3D Hall of Fame (SESSION_ARCHIVED)
+```
+
+*Each stage transition, tiebreaker, withdrawal auto-promotion, and archive action updates Firestore state and triggers its synchronized broadcast stinger.*
+
+### 3. Real-Time Sync & Broadcast Event Pipeline
+
+```mermaid
+sequenceDiagram
+  actor Volunteer
+  participant Admin as "Admin UI (actions.js)"
+  participant FS as "Cloud Firestore"
+  participant Queue as "useTransitionQueue"
+  participant Proj as "Projector Mode (/display)"
+
+  Volunteer->>Admin: Save score / Advance stage
+  Admin->>FS: Atomic writeBatch / runTransaction (+ activeTransitionEvent)
+  FS-->>Queue: onSnapshot update (activeTransitionEvent.id)
+  Note over Queue: Compares against seeded lastSeenId (skips stale alerts on reload)
+  Queue->>Proj: Unpacks meta.followUp chain into FIFO queue
+  Proj-->>Volunteer: Plays Stinger & SFX -> auto-dismiss / Esc skip -> Ceremony handoff
+```
+
+*Atomic Firestore writes attach a uniquely ID'd `activeTransitionEvent` consumed by Projector Mode's deduplicated FIFO queue without replaying past alerts on refresh.*
+
+---
+
+## Repository Structure & Tech Stack
+
+| Layer | Library & Version (`package.json`) | Purpose |
+|---|---|---|
+| UI & Routing | `react` `^19.3.1`, `react-dom` `^19.3.1`, `react-router-dom` `^7.18.4` | SPA views & role routes |
+| Build & Styling | `vite` `^8.3.4`, `tailwindcss` `^4.3.3`, `@tailwindcss/vite` `^4.3.3` | Bundling, JSX/TS support, matte UNO `@theme` tokens |
+| Motion | `framer-motion` `^15.0.3` | Dual-speed springs, layout overtakes, 4-Act Ceremony |
+| 3D Graphics | `three` `^0.187.0`, `@react-three/fiber` `^9.8.2`, `@react-three/drei` `^10.7.9` | 3D seating table, curved Hall of Fame, hero UNO card |
+| Backend | `firebase` `^13.1.0` | Cloud Firestore, Auth, Hosting |
+| Quality & Tests | `eslint` `^10.13.0`, Node `node --test` | Linting + 43 unit tests |
 
 <details>
-<summary><b>❓ Troubleshooting FAQ</b></summary>
+<summary><b>Annotated Folder Tree</b></summary>
 
-- **A player is on the wrong team.** Open *Players and Teams*, use **Move…** on their name, and pick the right team (max 4 players).
-- **A walk-in arrives.** Type their name under *Add any player* and pick a team (the smallest team is suggested). Teams nobody joined are removed when Round 1 starts. If you open a new team mid-game, it starts level with the lowest-scoring team. A team that was emptied mid-game also restarts level with the lowest team when someone joins it.
-- **Someone typed the wrong name.** Tap the name in *Players and Teams*, type the new one, press Enter.
-- **A whole team leaves.** They disappear from the leaderboard. In the final, the admin page offers **Replace with** the next-ranked team.
-- **A score is wrong.** Re-save the table (**Update score**) or press **Undo this score**.
-- **Wi-Fi drops.** Organiser changes are saved on the device and sync when it reconnects. Players will not see them until then. Keep the admin page open.
-- **I pressed Next too early.** Use **Go back one step**. It works until the round has saved scores.
-- **Two teams are tied for a finalist spot.** A yellow box explains it. A play-off only happens if points and cards left are both equal.
+```text
+uno-tracker/
+├── index.html / vite.config.js / package.json
+├── firebase.json / .firebaserc / firestore.rules / .env.example
+├── public/                              # favicon.svg (UNO Wild Card), qr-code.png, partners/ (CCSS & NTU logos)
+└── src/
+    ├── main.jsx / App.jsx / firebase.js / index.css / Admin.jsx
+    ├── config/tournament.js             # Branding, URLs, rewards, credits & partner strip config
+    ├── lib/                             # motion.ts, transitionEvents.js, broadcastAudio.js
+    ├── logic/                           # Pure rules + tests: tables, seating, ranking, scoring, teamName, flow, guard, modes, late, participants, teams, playerStats, *.test.js
+    ├── hooks/                           # useSession, useScores, usePast, useAuth, useOnline, use3DPref, useTransitionQueue
+    ├── admin/                           # actions.js, NextStep, TeamEditor, InlineTeamName, AutoAssign, PointsEditor, SessionTools, RoundGuide, Tracking
+    ├── pages/                           # Welcome, Join, Play, Live, Display, HallOfFame, Leaderboards, Results, Waiting
+    └── components/
+        ├── uno/                         # UnoCard, WildCardEmblem, TeamCardChip, CardFanBackdrop
+        ├── motion/                      # MotionProvider, ChampionCeremony, Loaders, TactilePrimitives
+        ├── transitions/                 # ProjectorStingerHost, OrganiserRibbonHost, EarlyMilestoneStingers, MidGameStingers, FinalsStingers, CountdownRule, TransitionPreviewDrawer
+        ├── tableSeating/                # TableSeatingSection, TableSeatingCanvas, TableSeating2D, PlayerStatsDrawer, textures.js
+        ├── hallOfFame/                  # HallOfFameGallery, HallOfFameCanvas, CurvedCameraRig, ChampionExhibit, GalleryArchitecture, TrackingSpotlight, HallOfFameModal, galleryMath.js, textures.js, buildExhibits.js, useExhibitSharedResources.js
+        ├── three/                       # UnoCardShowcase, UnoCardCanvas, UnoCardFallback, WebGLErrorBoundary
+        └── Footer.jsx / NavBar.jsx / Layout.jsx / StandingsTable.jsx / TournamentBracket.jsx / ...
+```
 
 </details>
 
-[⬆ Back to top](#-uno-tracker)
+---
 
-## 👥 Roles
+## Data Model & Engineering Invariants
 
-| What | Player | Organiser (Game Master) | Maintainer |
+<details>
+<summary><b>Firestore Collections & Document Schemas</b></summary>
+
+- **`meta/active`**: `{ sessionId }` — Active live session pointer.
+- **`admins/{uid}`**: Document presence grants Organiser write access (`firestore.rules`).
+- **`sessions/{sid}`**: `{ name, date, status, mode, rounds, format: { playersPerTeam, threeTeamMode }, deleted, seating, roundMeta, roundEndsAt, activeTransitionEvent, createdAt }`
+  - **`teams/{tN}`**: `{ number, name, color, colorIndex, size, points, finalAward?, finalCards? }`
+  - **`players/{pid}`**: `{ name, teamId, points, createdAt }`
+  - **`scores/{round_table}`**: `{ award, winnerId, leaders, wentOut, cards, participants? }`
+  - **`adjustments/{aid}`**: `{ teamId, team, from, to, at }`
+- **`pastSessions/{sid}`**: `{ name, date, standings: [{ id, number, name, points, finalAward, color, colorIndex, members }], players, winners: [{ round, table, teamIds, team, members, points }], participation: [{ name, teamId, team, played }], finishedAt }`
+
+</details>
+
+> [!IMPORTANT]
+> ### Core Rules — Read Before Editing
+> 1. **Key by `team.id`, never `team.name`:** `team.name` is mutable via `renameTeam`; `team.id`, `team.color`, and `team.colorIndex` are immutable.
+> 2. **Never write `undefined` to Firestore:** Use `null` or sanitize payloads with `stripUndefined()` (`src/lib/transitionEvents.js`).
+> 3. **Reads before writes in `runTransaction`:** Execute all `tx.get()` calls before any `tx.update()` / `tx.set()` (see `renameTeam` in `src/admin/actions.js` and `src/pages/Join.jsx`).
+> 4. **Preserve `lastSeenId` seeding:** `useTransitionQueue` seeds `lastSeenId` on load so Projector refreshes never replay old stingers.
+> 5. **Dispose R3F GPU resources on unmount:** Call `.dispose()` on procedural `CanvasTexture`, geometry, and material instances in all 3D scenes.
+> 6. **Lazy-load and guard `<Canvas>` components:** Keep Three.js behind `React.lazy`, cap `dpr={[1, 1.5]}`, and wrap with `WebGLErrorBoundary` + `webglcontextlost` 2D fallbacks.
+
+---
+
+## Getting Started (Quick Start)
+
+**Prerequisites:** Node.js `20.19+` / `22+`, npm, a Firebase project (**Cloud Firestore** + **Email/Password** & **Anonymous** Auth), and optionally `firebase-tools`.
+
+```bash
+git clone https://github.com/zanceballos/uno-tracker-ccss.git
+cd uno-tracker-ccss
+npm install
+cp .env.example .env   # Fill in your Firebase Web SDK config values
+npm run dev
+```
+
+| Script | Command | Purpose |
+|---|---|---|
+| Dev Server | `npm run dev` | Start Vite dev server |
+| Unit Tests | `npm test` | Run 43 logic tests (`node --test src/logic/*.test.js`) |
+| Lint | `npm run lint` | Run ESLint |
+| Build / Preview | `npm run build` / `npm run preview` | Build `dist/` and preview locally |
+
+### Environment Variables
+
+Find these in **Firebase Console → Project settings → Your apps → Web app → SDK config** (never commit `.env`).
+
+| Variable Name | Required? | Purpose | Example Format |
 |---|---|---|---|
-| View live page and leaderboards | ✅ | ✅ | ✅ |
-| Register / join a team | ✅ | ✅ (can add walk-ins) | — |
-| See my table | ✅ | — | — |
-| Rename players | — | ✅ | — |
-| Move or remove players | — | ✅ | — |
-| Run rounds and enter scores | — | ✅ | — |
-| Edit, duplicate or delete a session | — | ✅ | — |
-| Auto-assign teams | — | ✅ | — |
-| Export CSV | ❌ not built | ❌ not built | ❌ not built |
-| Change code, rules or hosting | — | — | ✅ |
+| `VITE_FIREBASE_API_KEY` | Yes | Firebase Web API key | `AIzaSy...` |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Yes | Auth domain | `your-project.firebaseapp.com` |
+| `VITE_FIREBASE_PROJECT_ID` | Yes | Firestore project ID | `your-project-id` |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Yes | Storage bucket | `your-project.firebasestorage.app` |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Yes | Cloud Messaging sender ID | `123456789012` |
+| `VITE_FIREBASE_APP_ID` | Yes | Firebase Web App ID | `1:123456789012:web:abcdef123456` |
 
-[⬆ Back to top](#-uno-tracker)
+**Organiser setup & deploy:** Create an Email/Password user in Firebase Auth, copy their UID, and create `admins/<UID>` in Firestore. Deploy hosting with `firebase login && npm run build && firebase deploy --only hosting`. Apply `firestore.rules` in Firebase Console (or add `"firestore": { "rules": "firestore.rules" }` to `firebase.json` to deploy via CLI).
 
-## ✨ Features
+---
 
-- **Two modes:** *Choose your team* (pick a team or type a code like "Blue 3") and *Mixed teams* (name only, organiser assigns).
-- **Auto-assign:** teams of 3, with some of 4 for leftovers (max 4), a preview, shuffle again, and a confirm before replacing teams.
-- **Scoring:** a team that goes out first gets 3 points, fewest cards among the rest gets 2, others get 1. If time runs out and nobody went out, fewest cards gets 2 and others 1.
-- **Tie-break:** points first, then fewest cards left in the last round. A play-off is used only if both are equal.
-- **Tables:** at most 3 tables with up to 3 teams each, never a team alone (an alert helps fix it). More than 9 teams need a casual non-scoring table.
-- **Rounds:** 2 rounds by default (an extra round is optional, up to 3), play-off if needed, then a final with the top 3 teams.
-- **Walk-ins:** join the smallest team (max 4). A new team mid-game starts level with the lowest team. Anything else is for organisers to judge.
-- **Participation tracking:** pick who played at each table, with a suggestion for players who played least. A *Winners and who played* list shows it all.
-- **Guided organiser flow:** checklist before each step, **Go back one step**, **Undo this score**, **End round early**.
-- **Past leaderboards:** Hall of fame, past sessions and an Overall players ranking.
-- **Big-screen friendly:** the live page uses large text for projectors.
+## Developer Modification Cookbook
 
-[⬆ Back to top](#-uno-tracker)
-
-## 🛠️ Tech Stack and Architecture
-
-| Layer | Tool | Why |
-|---|---|---|
-| UI | React 19 + React Router | Simple pages and routes |
-| Build | Vite | Fast dev server and build |
-| Styling | Tailwind CSS 4 | Quick, consistent UNO look |
-| Login | Firebase Auth | Email login for organisers, anonymous sign-in for players |
-| Database | Cloud Firestore | Live updates on every phone |
-| Hosting | Firebase Hosting | Free static hosting |
-
-<details>
-<summary><b>📁 Folder tree</b></summary>
-
-```
-src/
-  pages/        Landing, Welcome (home), Join, Live, Results, Leaderboards...
-  admin/        Organiser tools: NextStep, TeamEditor, AutoAssign, SessionTools, Tracking, actions.js
-  components/   Shared UI: NavBar, TeamCard, Podium, TableCard, Modal...
-  logic/        Pure rules: scoring, tables, ranking, flow, guard, teams, participants
-  hooks/        Firestore and auth hooks
-  Admin.jsx     Organiser dashboard
-firestore.rules Security rules
-```
-
-</details>
-
-**Data model (Firestore)**
-
-- `meta/active`: which session is live (`sessionId`).
-- `sessions/{id}`: name, date, `status`, `mode` (`choose` or `mixed`), `rounds`, `format`, `seating`, `roundEndsAt`, `deleted`.
-  - `teams/{tN}`: name, colour, size, points. `players/{uid}`: name, `teamId` (can be null). `scores/{round_table}`: points, cards, winner, who played.
-- `pastSessions/{id}`: saved standings, winners and players for the leaderboards.
-- `admins/{uid}`: marks an organiser account.
-
-[⬆ Back to top](#-uno-tracker)
-
-## ⚙️ Setup for Maintainers
-
-**Prerequisites:** Node.js (TODO: confirm version, 20+ likely), npm, the Firebase CLI (`npm i -g firebase-tools`), and access to the Firebase project.
-
-1. `git clone <repo-url>` and `cd uno-tracker`
-2. `npm install`
-3. `cp .env.example .env` and fill it in (below).
-4. `npm run dev` to run locally. `npm run build` makes the `dist/` folder. `npm run lint` checks the code.
-5. Deploy the site: `firebase login`, then `firebase deploy --only hosting`.
-6. Deploy the rules: `firebase deploy --only firestore:rules`. TODO: confirm. `firebase.json` has no `firestore` section yet. Add `"firestore": { "rules": "firestore.rules" }`, or paste the rules in the Firebase console.
-
-<details>
-<summary><b>🔑 Environment variables</b></summary>
-
-Find them in Firebase console → Project settings → Your apps → Web app → SDK config.
-
-| Variable | Value |
+| Task | Exact File(s) to Edit |
 |---|---|
-| `VITE_FIREBASE_API_KEY` | (empty in the template) |
-| `VITE_FIREBASE_AUTH_DOMAIN` | (empty in the template) |
-| `VITE_FIREBASE_PROJECT_ID` | (empty in the template) |
-| `VITE_FIREBASE_STORAGE_BUCKET` | (empty in the template) |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | (empty in the template) |
-| `VITE_FIREBASE_APP_ID` | (empty in the template) |
+| Change UNO colors, surface palette, or fonts | `src/index.css`, `src/components/teamColors.js`, `src/components/uno/UnoCard.jsx` |
+| Update branding, live URL, rewards, or credits | `src/config/tournament.js` (`TOURNAMENT_CONFIG`, `STATUS_META`) |
+| Adjust springs, dual-speed timings, or Ceremony acts | `src/lib/motion.ts` (`MOTION_SPRINGS`, `TIMINGS`) |
+| Add or edit a Broadcast Transition Alert | `src/lib/transitionEvents.js`, `src/components/transitions/ProjectorStingerHost.jsx` (+ `*Stingers.jsx`), `src/admin/actions.js` |
+| Update matchmaking, bye rules, or tiebreakers | `src/logic/tables.js`, `src/logic/ranking.js`, `src/logic/scoring.js` + `src/logic/tournament.test.js` |
+| Change alternating seating or `N > 12` 2D fallback | `src/logic/seating.js` (`MAX_3D_SEATS`), `src/components/tableSeating/TableSeatingSection.jsx` + `src/logic/seating.test.js` |
+| Customize 3D Hall of Fame layout or posters | `src/components/hallOfFame/galleryMath.js`, `CurvedCameraRig.jsx`, `textures.js` |
+| Update Attribution Footer links or partner logos | `src/config/tournament.js` (`partners`, `credits`), `src/components/Footer.jsx` |
+| Preview broadcast alerts without playing a match | Open `/admin` → **Settings** → **Preview Broadcast Alerts** (`src/components/transitions/TransitionPreviewDrawer.jsx`) |
 
-</details>
+---
 
-> [!WARNING]
-> Never commit `.env`. It is listed in `.gitignore`, so keep it that way.
+## Testing, Troubleshooting & Release Checklist
 
-**Create or reset the organiser account**
+```bash
+npm test && npm run lint && npm run build
+```
 
-1. Firebase console → Authentication → Sign-in method: turn on **Email/Password** and **Anonymous**.
-2. Authentication → Users → **Add user** (email and password). To reset, use the user's menu → **Reset password**.
-3. Copy the user's **UID**.
-4. Firestore → create a document `admins/<UID>` (any field, for example `role: "organiser"`). The app only checks that this document exists.
-5. To hand over access: repeat steps 2 to 4 for the new person, and delete the old user and `admins/<old UID>`.
+**Troubleshooting FAQ:**
+- **Blank 3D canvas / WebGL context lost:** Toggle 3D off or enable **Reduce Motion** in **Admin → Settings** or `/display`; `WebGLErrorBoundary` drops cleanly to 2D.
+- **Projector missed or stuck on a stinger:** Reloading `/display` intentionally skips historical events (`lastSeenId`). Fire a test alert via **Admin → Settings → Preview Broadcast Alerts**, or press `Esc` / **Skip** to dismiss.
+- **Broadcast SFX is silent:** Muted by default (`uno-broadcast-sfx` in `localStorage`) for autoplay compliance—click **SFX: Off** on `/display` once to unlock audio.
+- **Firestore permission or empty-state errors locally:** Verify all 6 `VITE_FIREBASE_*` keys in `.env`, Auth providers enabled, and `admins/<UID>` created.
+- **`firebase-tools` global `EACCES` error:** Use `npx firebase-tools deploy --only hosting`.
 
-[⬆ Back to top](#-uno-tracker)
+**Pre-Event Venue Check:**
+- [ ] Open `/admin` on the volunteer laptop and `/display` fullscreen on the projector (toggle **SFX: On** if speakers are attached).
+- [ ] Confirm `<SyncStatusPill>` reads **Synced** on venue Wi-Fi and fire one test alert from **Settings → Preview Broadcast Alerts**.
+- [ ] Scan the QR code on `/` with a phone to confirm `https://uno-tracker-f0143.web.app` loads.
+- [ ] Remind kids and volunteers to enter **first names or nicknames only**.
 
-## 🔒 Security and Privacy
+---
 
-- Anyone can **read** sessions, teams, players and past leaderboards. Nothing private is stored.
-- Only **organisers** (a user with an `admins/<UID>` document) can change sessions, teams, scores and leaderboards.
-- Players can only create their own player record, and only while registration is open. They can leave while registration is open and change a team's player count by one.
-- Public pages show only the first word of each name.
+## Version `2.0.0` Changelog Summary
 
-> [!NOTE]
-> Only first names or nicknames should be typed in. Never ask for surnames, ages or contact details.
+- **`v2.0.0`:** Smart 3-team matchmaking (Split-Squad vs. Round-Robin + Bye + PPG fairness), interactive 3D square-table *"Here Is Your Table"* seating (`N <= 12` + 2D fallback), 3D Curved UNO Hall of Fame gallery with procedural `CanvasTexture` posters & Auto-Tour, custom team renaming with locked UNO colors, centralized Framer Motion system (`src/lib/motion.ts`), 11 Firestore-synced broadcast stingers + Web Audio SFX + Preview Drawer, 4-Act `useAnimate()` Champion Ceremony, Grand Final withdrawal auto-promotion, 43 unit tests, custom UNO tab favicon, and CCSS/NTU attribution footer.
+- **`v1.x`:** Initial Community Centre release with `choose` / `mixed` registration, 3/2/1 scoring, late-joiner safeguards, first-name display, team replacement, and Firebase Hosting setup.
 
-Firebase web keys are not secrets, because the rules protect the data. The `.env` file still should not be committed.
+---
 
-**Deleting old data**
-1. In the app, open *Session settings* → *Edit, duplicate or delete this session* → **Delete**. This hides the session and removes it from all leaderboards.
-2. The hidden session stays in Firestore. To remove it for good, delete the session document and its `teams`, `players` and `scores` subcollections in the Firebase console.
-3. Delete a `pastSessions/<id>` document to remove a session from the leaderboards without deleting the session.
+## Credits, Attribution & License
 
-[⬆ Back to top](#-uno-tracker)
+- **[Care Community Services Society (CCSS)](https://www.ccsscares.sg/about-us/)** — Youth programme partner & tournament host
+- **[Nanyang Technological University (NTU)](https://www.ntu.edu.sg/)** — **NTU Community Service Learning (CSL)** Module (*Care, Serve, Learn*, Group 2 Tuesday)
+- **Repository:** [github.com/zanceballos/uno-tracker-ccss](https://github.com/zanceballos/uno-tracker-ccss)
 
-## ✅ Handover Checklist
+**Maintainer & Project Team:** Muhammad Izzan Bin Razak ([@zanceballos](https://github.com/zanceballos)), Lim Chin Neng, Gia Bianca Napay Castillo, Ong Si Qi, Sun Mohan, and Moh Wen Jun Dominic.
 
-- [ ] Name the owner of the Firebase project and the GitHub repo (TODO: fill in).
-- [ ] Add the new owners to Firebase (Project settings → Users and permissions) and to GitHub.
-- [ ] Create a new organiser account and remove old ones (see Setup).
-- [ ] Change passwords for shared accounts.
-- [ ] Check billing, and set a budget alert in Google Cloud.
-- [ ] Run one dry-run session: create, join, auto-assign, play a round, finish, then delete it.
-- [ ] Confirm the live site URL still works.
-
-[⬆ Back to top](#-uno-tracker)
-
-## 🚧 Known Limitations and Ideas
-
-- No CSV export or automated tests exist.
-- Late joiners and the "play at least 2 rounds" idea are not enforced. Organisers decide.
-- The tie-break compares cards across different tables, which is not always fair.
-- If a team leaves after the final is scored, undo and re-enter that score by hand.
-- Players sign in anonymously. Clearing browser data may disconnect them from their team (TODO: confirm).
-- Deleted sessions stay in Firestore until removed in the console.
-
-[⬆ Back to top](#-uno-tracker)
-
-## 🙌 Project Team
-
-| Name | Role | GitHub |
-|---|---|---|
-| Lim Chin Neng | Project member | TODO |
-| Gia Bianca Napay Castillo | Project member | TODO |
-| Ong Si Qi | Project member | TODO |
-| Sun Mohan | Project member | TODO |
-| Moh Wen Jun Dominic | Project member | TODO |
-| Muhammad Izzan Bin Razak | Main contact and maintainer | [@zanceballos](https://github.com/zanceballos) |
-
-Built for the Care, Serve, Learn (CSL) course in partnership with Care Community Services Society (CCSS), with thanks to the CCSS staff and youths.
-
-**Licence:** TODO: choose a licence and add a `LICENSE` file.
-
-[⬆ Back to top](#-uno-tracker)
-
-## 📬 Contact & Support
-
-[![GitHub](https://img.shields.io/badge/GitHub-zanceballos-181717?style=for-the-badge&logo=github)](https://github.com/zanceballos)
-[![Email](https://img.shields.io/badge/Email-muha0325%40e.ntu.edu.sg-ED1C24?style=for-the-badge&logo=gmail&logoColor=white)](mailto:muha0325@e.ntu.edu.sg)
-
-For bugs, open a GitHub Issue. For urgent help during a session, email.
-
-**When to contact us**
-- The app is not loading.
-- You cannot log in as an organiser.
-- The data looks wrong.
-- You need admin access transferred.
-
-[⬆ Back to top](#-uno-tracker)
+**License:** No `LICENSE` file is currently present in this repository. Add one (e.g., MIT) before open-source release and update the license badge accordingly.
